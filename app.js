@@ -1,16 +1,109 @@
-// ==================== API EXTERNA, AUTENTICACAO GOOGLE E PWA ====================
+// ==================== API EXTERNA, AUTENTICACAO GOOGLE, WEBAUTHN E PWA ====================
 const SESSION_TOKEN_KEY = 'COACH_MUSICAL_SESSION_TOKEN';
+const SESSION_EXPIRES_KEY = 'COACH_MUSICAL_SESSION_EXPIRES';
+const BIOMETRIC_ENABLED_KEY = 'COACH_MUSICAL_BIOMETRIC_ENABLED';
+const BIOMETRIC_CRED_ID_KEY = 'COACH_MUSICAL_BIOMETRIC_CRED_ID';
 let GIS_INICIALIZADO = false;
 
 function obterTokenSessao() {
   try { return localStorage.getItem(SESSION_TOKEN_KEY) || ''; } catch (e) { return ''; }
 }
 
-function salvarTokenSessao(token) {
+function salvarTokenSessao(token, expiresAt) {
   try {
-    if (token) localStorage.setItem(SESSION_TOKEN_KEY, token);
-    else localStorage.removeItem(SESSION_TOKEN_KEY);
+    if (token) {
+      localStorage.setItem(SESSION_TOKEN_KEY, token);
+      if (expiresAt) {
+        localStorage.setItem(SESSION_EXPIRES_KEY, String(expiresAt));
+      }
+    } else {
+      localStorage.removeItem(SESSION_TOKEN_KEY);
+      localStorage.removeItem(SESSION_EXPIRES_KEY);
+    }
   } catch (e) {}
+}
+
+function decodificarExpiracaoToken(token) {
+  try {
+    const partes = String(token || '').split('.');
+    if (partes.length !== 2) return 0;
+    let b64 = partes[0].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4 !== 0) b64 += '=';
+    const payload = JSON.parse(atob(b64));
+    return payload && payload.exp ? Number(payload.exp) * 1000 : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+
+function temSessaoLocalValida() {
+  const token = obterTokenSessao();
+  if (!token) return false;
+
+  let expMs = 0;
+  try {
+    const expIso = localStorage.getItem(SESSION_EXPIRES_KEY);
+    if (expIso) expMs = Date.parse(expIso) || 0;
+  } catch (e) {}
+
+  if (!expMs) {
+    expMs = decodificarExpiracaoToken(token);
+  }
+
+  if (expMs && Date.now() >= expMs) {
+    salvarTokenSessao('');
+    return false;
+  }
+  return true;
+}
+
+function uint8ArrayParaBase64(bytes) {
+  let binario = '';
+  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) {
+    binario += String.fromCharCode(arr[i]);
+  }
+  return btoa(binario);
+}
+
+function base64ParaUint8Array(b64) {
+  const binario = atob(String(b64 || ''));
+  const bytes = new Uint8Array(binario.length);
+  for (let i = 0; i < binario.length; i++) {
+    bytes[i] = binario.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function suportaWebAuthn() {
+  return Boolean(
+    window.isSecureContext &&
+    typeof window.PublicKeyCredential !== 'undefined' &&
+    navigator.credentials &&
+    typeof navigator.credentials.create === 'function' &&
+    typeof navigator.credentials.get === 'function'
+  );
+}
+
+async function biometriaDisponivelNoAparelho() {
+  if (!suportaWebAuthn()) return false;
+  try {
+    if (typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable === 'function') {
+      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function biometriaAtivadaNoAparelho() {
+  try {
+    return localStorage.getItem(BIOMETRIC_ENABLED_KEY) === '1' &&
+      Boolean(localStorage.getItem(BIOMETRIC_CRED_ID_KEY));
+  } catch (e) {
+    return false;
+  }
 }
 
 function erroEhSessaoInvalida(msg) {
@@ -77,26 +170,35 @@ function registrarServiceWorker() {
   }
 }
 
-function exibirTelaLogin(mensagemErro) {
-  const overlay = document.getElementById('authOverlay');
-  const errEl = document.getElementById('authError');
+function definirFeedbackAuth(statusTxt, erroTxt) {
   const statusEl = document.getElementById('authStatus');
-  const hintEl = document.getElementById('authConfigHint');
-  const loading = document.getElementById('loadingScreen');
-  if (loading) loading.style.display = 'none';
-  if (!overlay) return;
-
-  overlay.style.display = 'flex';
-  if (statusEl) statusEl.textContent = '';
+  const errEl = document.getElementById('authError');
+  if (statusEl) statusEl.textContent = statusTxt || '';
   if (errEl) {
-    if (mensagemErro) {
-      errEl.textContent = mensagemErro;
+    if (erroTxt) {
+      errEl.textContent = erroTxt;
       errEl.style.display = 'block';
     } else {
       errEl.textContent = '';
       errEl.style.display = 'none';
     }
   }
+}
+
+function exibirTelaLogin(mensagemErro) {
+  document.body.classList.add('app-locked');
+  const overlay = document.getElementById('authOverlay');
+  const modeGoogle = document.getElementById('authModeGoogle');
+  const modeBio = document.getElementById('authModeBiometric');
+  const hintEl = document.getElementById('authConfigHint');
+  const loading = document.getElementById('loadingScreen');
+  if (loading) loading.style.display = 'none';
+  if (!overlay) return;
+
+  overlay.style.display = 'flex';
+  if (modeGoogle) modeGoogle.style.display = 'block';
+  if (modeBio) modeBio.style.display = 'none';
+  definirFeedbackAuth('', mensagemErro || '');
 
   const cfg = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG) ? APP_CONFIG : {};
   const apiOk = Boolean(String(cfg.API_URL || '').trim());
@@ -111,9 +213,38 @@ function exibirTelaLogin(mensagemErro) {
   }
 }
 
-function ocultarTelaLogin() {
+function exibirTelaBloqueioBiometrico() {
+  document.body.classList.add('app-locked');
+  const overlay = document.getElementById('authOverlay');
+  const modeGoogle = document.getElementById('authModeGoogle');
+  const modeBio = document.getElementById('authModeBiometric');
+  const loading = document.getElementById('loadingScreen');
+  if (loading) loading.style.display = 'none';
+  if (!overlay) return;
+
+  overlay.style.display = 'flex';
+  if (modeGoogle) modeGoogle.style.display = 'none';
+  if (modeBio) modeBio.style.display = 'block';
+  definirFeedbackAuth('', '');
+
+  // Tenta disparar a leitura biométrica automaticamente ao abrir
+  setTimeout(function() {
+    desbloquearComBiometria(true);
+  }, 150);
+}
+
+function alternarParaLoginGoogle() {
+  exibirTelaLogin('');
+}
+
+function ocultarTelaBloqueio() {
+  document.body.classList.remove('app-locked');
   const overlay = document.getElementById('authOverlay');
   if (overlay) overlay.style.display = 'none';
+}
+
+function ocultarTelaLogin() {
+  ocultarTelaBloqueio();
 }
 
 function inicializarBotaoGoogle(clientId, tentativa) {
@@ -146,34 +277,210 @@ function inicializarBotaoGoogle(clientId, tentativa) {
 }
 
 function processarLoginGoogle(response) {
-  const errEl = document.getElementById('authError');
-  const statusEl = document.getElementById('authStatus');
-  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  definirFeedbackAuth('', '');
   if (!response || !response.credential) {
-    if (errEl) { errEl.textContent = 'Credencial do Google não recebida.'; errEl.style.display = 'block'; }
+    definirFeedbackAuth('', 'Credencial do Google não recebida.');
     return;
   }
 
-  if (statusEl) statusEl.textContent = 'Validando acesso...';
+  definirFeedbackAuth('Validando acesso...', '');
   chamarApi('login', { idToken: response.credential })
     .then(function(data) {
-      salvarTokenSessao(data.token);
-      if (statusEl) statusEl.textContent = '';
-      ocultarTelaLogin();
+      salvarTokenSessao(data.token, data.expiresAt);
+      definirFeedbackAuth('', '');
+      ocultarTelaBloqueio();
       carregarDadosAplicativo();
     })
     .catch(function(err) {
-      if (statusEl) statusEl.textContent = '';
-      if (errEl) {
-        errEl.textContent = err && err.message ? err.message : 'Falha ao autenticar.';
-        errEl.style.display = 'block';
+      definirFeedbackAuth('', err && err.message ? err.message : 'Falha ao autenticar.');
+    });
+}
+
+async function desbloquearComBiometria(automatico) {
+  const btn = document.getElementById('btnUnlockBiometric');
+  const credIdB64 = (function() {
+    try { return localStorage.getItem(BIOMETRIC_CRED_ID_KEY) || ''; } catch (e) { return ''; }
+  })();
+
+  if (!suportaWebAuthn() || !credIdB64) {
+    exibirTelaLogin('Biometria indisponível neste navegador. Entre com sua conta Google.');
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  definirFeedbackAuth('Aguardando confirmação biométrica...', '');
+
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+
+    const publicKey = {
+      challenge: challenge,
+      allowCredentials: [
+        {
+          type: 'public-key',
+          id: base64ParaUint8Array(credIdB64),
+          transports: ['internal']
+        }
+      ],
+      userVerification: 'required',
+      timeout: 60000
+    };
+
+    if (window.location.hostname) {
+      publicKey.rpId = window.location.hostname;
+    }
+
+    const assertion = await navigator.credentials.get({ publicKey: publicKey });
+    if (!assertion) {
+      throw new Error('Biometria não confirmada.');
+    }
+
+    definirFeedbackAuth('', '');
+    ocultarTelaBloqueio();
+    carregarDadosAplicativo();
+  } catch (err) {
+    if (automatico) {
+      definirFeedbackAuth('', '');
+    } else {
+      definirFeedbackAuth('', 'Não foi possível validar a digital. Tente novamente ou entre com o Google.');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function ativarBiometriaDispositivo() {
+  const btn = document.getElementById('btnToggleBiometria');
+  const disponivel = await biometriaDisponivelNoAparelho();
+  if (!disponivel) {
+    mostrarToast('Biometria indisponível neste aparelho ou conexão (requer HTTPS e sensor local).');
+    atualizarSecaoSegurancaUI();
+    return;
+  }
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Aguardando biometria...';
+  }
+
+  try {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const userId = new Uint8Array(16);
+    crypto.getRandomValues(userId);
+
+    const emailUsuario = (APP_STATE && APP_STATE.email) ? APP_STATE.email : 'proprietario@coach-musical';
+    const rp = { name: 'Coach Musical' };
+    if (window.location.hostname) {
+      rp.id = window.location.hostname;
+    }
+
+    const credential = await navigator.credentials.create({
+      publicKey: {
+        challenge: challenge,
+        rp: rp,
+        user: {
+          id: userId,
+          name: emailUsuario,
+          displayName: 'Coach Musical'
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required'
+        },
+        timeout: 60000,
+        attestation: 'none'
       }
     });
+
+    if (!credential || !credential.rawId) {
+      throw new Error('Credencial biométrica não retornada.');
+    }
+
+    localStorage.setItem(BIOMETRIC_CRED_ID_KEY, uint8ArrayParaBase64(new Uint8Array(credential.rawId)));
+    localStorage.setItem(BIOMETRIC_ENABLED_KEY, '1');
+    mostrarToast('Desbloqueio por digital ativado neste aparelho');
+  } catch (err) {
+    mostrarToast('Não foi possível ativar a digital: ' + (err && err.message ? err.message : 'operação cancelada'));
+  } finally {
+    if (btn) btn.disabled = false;
+    atualizarSecaoSegurancaUI();
+  }
+}
+
+function desativarBiometriaDispositivo() {
+  try {
+    localStorage.removeItem(BIOMETRIC_ENABLED_KEY);
+    localStorage.removeItem(BIOMETRIC_CRED_ID_KEY);
+  } catch (e) {}
+  atualizarSecaoSegurancaUI();
+  mostrarToast('Desbloqueio por digital desativado neste aparelho');
+}
+
+function alternarBiometriaDispositivo() {
+  if (biometriaAtivadaNoAparelho()) {
+    desativarBiometriaDispositivo();
+  } else {
+    ativarBiometriaDispositivo();
+  }
+}
+
+async function atualizarSecaoSegurancaUI() {
+  const badge = document.getElementById('secBioBadge');
+  const desc = document.getElementById('secBioDesc');
+  const btn = document.getElementById('btnToggleBiometria');
+  const info = document.getElementById('secSessionInfo');
+  if (!badge || !btn) return;
+
+  const ativada = biometriaAtivadaNoAparelho();
+  const disponivel = await biometriaDisponivelNoAparelho();
+
+  if (ativada) {
+    badge.textContent = 'Ativada';
+    badge.className = 'pill pill-ok';
+    btn.textContent = 'Desativar desbloqueio por digital';
+    btn.className = 'btn';
+    btn.disabled = false;
+    if (desc) desc.textContent = 'O desbloqueio local por digital ou biometria está ativo neste aparelho.';
+  } else if (!disponivel) {
+    badge.textContent = 'Indisponível';
+    badge.className = 'pill';
+    btn.textContent = 'Digital indisponível neste aparelho';
+    btn.className = 'btn';
+    btn.disabled = true;
+    if (desc) desc.textContent = 'Este navegador ou aparelho não possui autenticador biométrico local disponível (ou não está em HTTPS).';
+  } else {
+    badge.textContent = 'Desativada';
+    badge.className = 'pill';
+    btn.textContent = 'Ativar desbloqueio por digital';
+    btn.className = 'btn btn-primary';
+    btn.disabled = false;
+    if (desc) desc.textContent = 'Ative o desbloqueio local por digital ou biometria neste aparelho para exigir confirmação antes de exibir seus dados.';
+  }
+
+  if (info) {
+    let expTxt = '';
+    try {
+      const expIso = localStorage.getItem(SESSION_EXPIRES_KEY);
+      const expMs = expIso ? Date.parse(expIso) : decodificarExpiracaoToken(obterTokenSessao());
+      if (expMs) {
+        expTxt = 'Sessão válida até ' + new Date(expMs).toLocaleDateString('pt-BR') + '.';
+      }
+    } catch (e) {}
+    info.textContent = expTxt;
+  }
 }
 
 function sairDaSessao() {
   if (!confirm('Deseja sair da sua conta neste dispositivo?')) return;
   salvarTokenSessao('');
+  APP_STATE = null;
+  document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
   try {
     if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
       google.accounts.id.disableAutoSelect();
@@ -595,14 +902,23 @@ function iniciarApp() {
   aplicarEstadoTemaUI();
   restaurarEstadoSidebar();
   registrarServiceWorker();
-  if (!obterTokenSessao()) {
+
+  if (!temSessaoLocalValida()) {
     exibirTelaLogin('');
     return;
   }
+
+  if (biometriaAtivadaNoAparelho()) {
+    exibirTelaBloqueioBiometrico();
+    return;
+  }
+
+  ocultarTelaBloqueio();
   carregarDadosAplicativo();
 }
 
 function carregarDadosAplicativo() {
+  atualizarSecaoSegurancaUI();
   const loading = document.getElementById('loadingScreen');
   if (loading) loading.style.display = 'flex';
   let usouCache = false;
@@ -631,6 +947,7 @@ function carregarDadosAplicativo() {
         document.getElementById('filtroMesEvolucao').value = APP_STATE.mesIsoAtual;
       }
       renderizarTudo(!usouCache);
+      atualizarSecaoSegurancaUI();
       document.getElementById('loadingScreen').style.display = 'none';
       if (!usouCache) {
         document.getElementById('view-hoje').classList.add('active');
@@ -668,6 +985,7 @@ function navegar(viewId, botao) {
   }
   if (viewId === 'view-estudos') renderizarEstudos();
   if (viewId === 'view-repertorio') renderizarRepertorio();
+  if (viewId === 'view-gestao') atualizarSecaoSegurancaUI();
   if (viewId !== 'view-ferramentas' && TUNER_ATIVO) pararAfinadorVocal();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
