@@ -204,14 +204,22 @@
           </div>
 
           <div class="card">
-            <div class="row-between">
+            <div class="row-between" style="gap:8px;flex-wrap:wrap;">
               <div class="label" style="margin:0;">Metrônomo</div>
-              <select id="metroCompasso" class="inline-select" onchange="alterarCompasso()" style="min-width:86px;">
-                <option value="4">4/4</option>
-                <option value="3">3/4</option>
-                <option value="2">2/4</option>
-                <option value="6">6/8</option>
-              </select>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <select id="metroSubdiv" class="inline-select" onchange="alterarSubdivisao()" title="Subdivisão" style="min-width:96px;">
+                  <option value="1">1x Semín.</option>
+                  <option value="2">2x Colch.</option>
+                  <option value="3">3x Terc.</option>
+                  <option value="4">4x Semic.</option>
+                </select>
+                <select id="metroCompasso" class="inline-select" onchange="alterarCompasso()" title="Compasso" style="min-width:74px;">
+                  <option value="4">4/4</option>
+                  <option value="3">3/4</option>
+                  <option value="2">2/4</option>
+                  <option value="6">6/8</option>
+                </select>
+              </div>
             </div>
 
             <div class="metro-bpm"><span id="bpmValor">90</span> <span style="font-size:16px;color:var(--muted);">BPM</span></div>
@@ -221,16 +229,28 @@
             <input type="range" id="bpmSlider" min="40" max="220" value="90" oninput="definirBpm(this.value)">
 
             <div class="btn-row" style="margin-bottom:8px;justify-content:center;">
-              <button class="btn btn-sm" onclick="ajustarBpm(-5)">-5</button>
-              <button class="btn btn-sm" onclick="ajustarBpm(-1)">-1</button>
-              <button class="btn btn-sm" onclick="ajustarBpm(1)">+1</button>
-              <button class="btn btn-sm" onclick="ajustarBpm(5)">+5</button>
+              <button type="button" class="btn btn-sm" onclick="ajustarBpm(-5)">-5</button>
+              <button type="button" class="btn btn-sm" onclick="ajustarBpm(-1)">-1</button>
+              <button type="button" class="btn btn-sm" id="btnTapTempo" onclick="registrarTapTempo()">Tap</button>
+              <button type="button" class="btn btn-sm" onclick="ajustarBpm(1)">+1</button>
+              <button type="button" class="btn btn-sm" onclick="ajustarBpm(5)">+5</button>
             </div>
 
             <label class="toggle-row">
               <span>Gap Click (3 compassos ativos, 1 mudo)</span>
               <input type="checkbox" id="metroGapToggle" onchange="alternarGapClick(this.checked)">
             </label>
+
+            <label class="toggle-row" style="margin-top:6px;">
+              <span>Rampa de BPM (aceleração gradual)</span>
+              <input type="checkbox" id="metroRampToggle" onchange="alternarRampaBpm(this.checked)">
+            </label>
+
+            <div class="metro-ramp-row" id="metroRampConfig" style="display:none;">
+              <label>+BPM <input type="number" id="metroRampPasso" min="1" max="20" value="2"></label>
+              <label>a cada <input type="number" id="metroRampCompassos" min="1" max="16" value="4"> comp.</label>
+              <label>máx <input type="number" id="metroRampMax" min="50" max="220" value="160"></label>
+            </div>
 
             <div class="btn-row">
               <button class="btn btn-primary" id="btnMetroToggle" onclick="alternarMetronomo()">Tocar</button>
@@ -1051,8 +1071,21 @@
               </div>
 
               <div class="field" id="audArquivoField">
-                <label for="audArquivo">Arquivo de Áudio (MP3, M4A ou WAV até 15 MB)</label>
-                <input type="file" id="audArquivo" accept="audio/*" required>
+                <label>Gravar take agora ou selecionar arquivo (até 15 MB)</label>
+                <div class="rec-box" id="audRecBox">
+                  <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      <button type="button" class="btn btn-sm btn-primary" id="btnRecAudioToggle" onclick="alternarGravacaoAudio()">● Gravar take</button>
+                      <span class="rec-timer" id="audRecTimer">00:00</span>
+                    </div>
+                    <span class="pill" id="audRecStatus">Pronto</span>
+                  </div>
+                  <audio id="audRecPreview" controls style="display:none;width:100%;margin-top:10px;"></audio>
+                  <div id="audRecActions" style="display:none;margin-top:8px;">
+                    <button type="button" class="btn btn-xs btn-danger" onclick="descartarGravacaoAudio()">Descartar gravação</button>
+                  </div>
+                </div>
+                <input type="file" id="audArquivo" accept="audio/*" style="margin-top:8px;">
               </div>
 
               <div class="field">

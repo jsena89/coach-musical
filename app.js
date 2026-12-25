@@ -489,6 +489,7 @@ function limparEstadoLocalAoSair() {
   if (typeof TUNER_ATIVO !== 'undefined' && TUNER_ATIVO) pararAfinadorVocal();
   if (typeof METRO_RODANDO !== 'undefined' && METRO_RODANDO) pararMetronomo();
   if (typeof VOCALIZE_RODANDO !== 'undefined' && VOCALIZE_RODANDO) pararVocalize();
+  if (typeof descartarGravacaoAudio === 'function') descartarGravacaoAudio();
   fecharMenuMobile();
 }
 
@@ -1481,7 +1482,12 @@ function tocarSomFimBloco() {
   } catch (e) {}
 }
 
-// ==================== PRECISION LOOKAHEAD METRONOME + GAP CLICK ====================
+// ==================== PRECISION LOOKAHEAD METRONOME + GAP CLICK + SUBDIV + RAMP ====================
+let METRO_SUBDIV = 1;
+let METRO_TAP_TIMES = [];
+let METRO_RAMP_ATIVO = false;
+let METRO_STEP_COUNT = 0;
+
 function renderizarBolinhasCompasso() {
   let html = '';
   for (let i = 0; i < METRO_COMPASSO; i++) {
@@ -1493,13 +1499,48 @@ function renderizarBolinhasCompasso() {
 function alterarCompasso() {
   METRO_COMPASSO = Number(document.getElementById('metroCompasso').value) || 4;
   METRO_BEAT_COUNT = 0;
+  METRO_STEP_COUNT = 0;
   renderizarBolinhasCompasso();
+}
+
+function alterarSubdivisao() {
+  METRO_SUBDIV = Math.max(1, Math.min(4, Number(document.getElementById('metroSubdiv').value) || 1));
+  METRO_BEAT_COUNT = 0;
+  METRO_STEP_COUNT = 0;
 }
 
 function alternarGapClick(ativo) {
   METRO_GAP_CLICK = Boolean(ativo);
   METRO_BEAT_COUNT = 0;
+  METRO_STEP_COUNT = 0;
   atualizarBarraSessao();
+}
+
+function alternarRampaBpm(ativo) {
+  METRO_RAMP_ATIVO = Boolean(ativo);
+  const cfg = document.getElementById('metroRampConfig');
+  if (cfg) cfg.style.display = METRO_RAMP_ATIVO ? 'flex' : 'none';
+  METRO_BEAT_COUNT = 0;
+  METRO_STEP_COUNT = 0;
+}
+
+function registrarTapTempo() {
+  const agora = performance.now();
+  if (METRO_TAP_TIMES.length && (agora - METRO_TAP_TIMES[METRO_TAP_TIMES.length - 1]) > 2500) {
+    METRO_TAP_TIMES = [];
+  }
+  METRO_TAP_TIMES.push(agora);
+  if (METRO_TAP_TIMES.length > 5) METRO_TAP_TIMES.shift();
+
+  if (METRO_TAP_TIMES.length >= 2) {
+    let soma = 0;
+    for (let i = 1; i < METRO_TAP_TIMES.length; i++) {
+      soma += (METRO_TAP_TIMES[i] - METRO_TAP_TIMES[i - 1]);
+    }
+    const mediaMs = soma / (METRO_TAP_TIMES.length - 1);
+    const bpm = Math.round(60000 / mediaMs);
+    if (isFinite(bpm)) definirBpm(bpm);
+  }
 }
 
 function definirBpm(valor) {
@@ -1519,6 +1560,7 @@ function alternarMetronomo() {
     garantirAudioCtx();
     METRO_RODANDO = true;
     METRO_BEAT_COUNT = 0;
+    METRO_STEP_COUNT = 0;
     METRO_NEXT_NOTE_TIME = AUDIO_CTX.currentTime + 0.04;
     document.getElementById('btnMetroToggle').textContent = 'Parar';
     document.getElementById('btnMetroToggle').classList.remove('btn-primary');
@@ -1532,36 +1574,63 @@ function alternarMetronomo() {
 function agendarBatidasMetronomo() {
   if (!METRO_RODANDO || !AUDIO_CTX) return;
   while (METRO_NEXT_NOTE_TIME < AUDIO_CTX.currentTime + 0.1) {
-    const beatIdx = METRO_BEAT_COUNT % METRO_COMPASSO;
-    const barIdx = Math.floor(METRO_BEAT_COUNT / METRO_COMPASSO) % 4;
+    const subdiv = METRO_SUBDIV || 1;
+    const subIdx = METRO_STEP_COUNT % subdiv;
+    const beatTotal = Math.floor(METRO_STEP_COUNT / subdiv);
+    const beatIdx = beatTotal % METRO_COMPASSO;
+    const barTotal = Math.floor(beatTotal / METRO_COMPASSO);
+    const barIdx = barTotal % 4;
     const ehMudo = METRO_GAP_CLICK && barIdx === 3;
-    const ehForte = beatIdx === 0;
+    const ehCabeca = subIdx === 0;
+    const ehForte = ehCabeca && beatIdx === 0;
     const tempoAgendado = METRO_NEXT_NOTE_TIME;
+
+    if (ehCabeca && beatIdx === 0 && barTotal > 0 && METRO_RAMP_ATIVO) {
+      const passo = Math.max(1, Number(document.getElementById('metroRampPasso').value) || 2);
+      const aCada = Math.max(1, Number(document.getElementById('metroRampCompassos').value) || 4);
+      const maxBpm = Math.max(50, Math.min(220, Number(document.getElementById('metroRampMax').value) || 160));
+      if (barTotal % aCada === 0 && METRO_BPM < maxBpm) {
+        definirBpm(Math.min(maxBpm, METRO_BPM + passo));
+      }
+    }
 
     if (!ehMudo) {
       const osc = AUDIO_CTX.createOscillator();
       const gain = AUDIO_CTX.createGain();
       osc.type = 'triangle';
-      osc.frequency.setValueAtTime(ehForte ? 1200 : 780, tempoAgendado);
-      gain.gain.setValueAtTime(ehForte ? 0.34 : 0.18, tempoAgendado);
-      gain.gain.exponentialRampToValueAtTime(0.001, tempoAgendado + 0.042);
+      if (ehForte) {
+        osc.frequency.setValueAtTime(1200, tempoAgendado);
+        gain.gain.setValueAtTime(0.34, tempoAgendado);
+        gain.gain.exponentialRampToValueAtTime(0.001, tempoAgendado + 0.042);
+      } else if (ehCabeca) {
+        osc.frequency.setValueAtTime(780, tempoAgendado);
+        gain.gain.setValueAtTime(0.18, tempoAgendado);
+        gain.gain.exponentialRampToValueAtTime(0.001, tempoAgendado + 0.042);
+      } else {
+        osc.frequency.setValueAtTime(540, tempoAgendado);
+        gain.gain.setValueAtTime(0.09, tempoAgendado);
+        gain.gain.exponentialRampToValueAtTime(0.001, tempoAgendado + 0.025);
+      }
       osc.connect(gain);
       gain.connect(AUDIO_CTX.destination);
       osc.start(tempoAgendado);
-      osc.stop(tempoAgendado + 0.045);
+      osc.stop(tempoAgendado + (ehCabeca ? 0.045 : 0.028));
     }
 
-    const atrasoVisual = Math.max(0, (tempoAgendado - AUDIO_CTX.currentTime) * 1000);
-    setTimeout(function() {
-      if (!METRO_RODANDO) return;
-      document.querySelectorAll('.beat-dot').forEach(function(d, idx) {
-        d.classList.toggle('active', idx === beatIdx);
-        d.classList.toggle('muted-bar', ehMudo && idx === beatIdx);
-      });
-    }, atrasoVisual);
+    if (ehCabeca) {
+      const atrasoVisual = Math.max(0, (tempoAgendado - AUDIO_CTX.currentTime) * 1000);
+      setTimeout(function() {
+        if (!METRO_RODANDO) return;
+        document.querySelectorAll('.beat-dot').forEach(function(d, idx) {
+          d.classList.toggle('active', idx === beatIdx);
+          d.classList.toggle('muted-bar', ehMudo && idx === beatIdx);
+        });
+      }, atrasoVisual);
+      METRO_BEAT_COUNT++;
+    }
 
-    METRO_NEXT_NOTE_TIME += 60.0 / METRO_BPM;
-    METRO_BEAT_COUNT++;
+    METRO_NEXT_NOTE_TIME += (60.0 / METRO_BPM) / subdiv;
+    METRO_STEP_COUNT++;
   }
 }
 
@@ -3023,6 +3092,155 @@ function cancelarEdicaoAudio() {
   document.getElementById('btnSalvarAudio').textContent = 'Enviar áudio para o Drive';
   document.getElementById('drawerAudio').classList.remove('open');
   document.getElementById('btnToggleAudioDrawer').textContent = '+ Enviar áudio';
+  descartarGravacaoAudio();
+}
+
+let AUDIO_RECORDER = null;
+let AUDIO_REC_STREAM = null;
+let AUDIO_REC_CHUNKS = [];
+let AUDIO_REC_BLOB = null;
+let AUDIO_REC_MIME = 'audio/webm';
+let AUDIO_REC_URL = '';
+let AUDIO_REC_INICIO_MS = 0;
+let AUDIO_REC_TIMER_ID = null;
+let AUDIO_REC_DURACAO_SEG = 0;
+
+function formatarTimerRec(seg) {
+  const m = Math.floor(seg / 60);
+  const s = seg % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function escolherMimeGravacao() {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidatos = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (let i = 0; i < candidatos.length; i++) {
+    if (typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(candidatos[i])) {
+      return candidatos[i];
+    }
+  }
+  return '';
+}
+
+function alternarGravacaoAudio() {
+  if (AUDIO_RECORDER && AUDIO_RECORDER.state === 'recording') {
+    pararGravacaoAudio();
+  } else {
+    iniciarGravacaoAudio();
+  }
+}
+
+async function iniciarGravacaoAudio() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    mostrarToast('Gravação direta não suportada neste navegador. Selecione um arquivo de áudio.');
+    return;
+  }
+
+  descartarGravacaoAudio();
+  const btn = document.getElementById('btnRecAudioToggle');
+  const statusEl = document.getElementById('audRecStatus');
+  const timerEl = document.getElementById('audRecTimer');
+
+  try {
+    AUDIO_REC_STREAM = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mimeEscolhido = escolherMimeGravacao();
+    AUDIO_REC_MIME = mimeEscolhido ? mimeEscolhido.split(';')[0] : 'audio/webm';
+    AUDIO_REC_CHUNKS = [];
+    AUDIO_RECORDER = mimeEscolhido
+      ? new MediaRecorder(AUDIO_REC_STREAM, { mimeType: mimeEscolhido })
+      : new MediaRecorder(AUDIO_REC_STREAM);
+
+    AUDIO_RECORDER.ondataavailable = function(ev) {
+      if (ev.data && ev.data.size > 0) AUDIO_REC_CHUNKS.push(ev.data);
+    };
+
+    AUDIO_RECORDER.onstop = function() {
+      if (AUDIO_REC_TIMER_ID) { clearInterval(AUDIO_REC_TIMER_ID); AUDIO_REC_TIMER_ID = null; }
+      if (AUDIO_REC_STREAM) {
+        AUDIO_REC_STREAM.getTracks().forEach(function(t) { t.stop(); });
+        AUDIO_REC_STREAM = null;
+      }
+      if (btn) {
+        btn.textContent = '● Gravar take';
+        btn.classList.remove('btn-danger');
+        btn.classList.add('btn-primary');
+      }
+      if (timerEl) timerEl.classList.remove('recording');
+
+      if (!AUDIO_REC_CHUNKS.length) return;
+      AUDIO_REC_BLOB = new Blob(AUDIO_REC_CHUNKS, { type: AUDIO_REC_MIME });
+      AUDIO_REC_URL = URL.createObjectURL(AUDIO_REC_BLOB);
+      const prev = document.getElementById('audRecPreview');
+      const acts = document.getElementById('audRecActions');
+      if (prev) { prev.src = AUDIO_REC_URL; prev.style.display = 'block'; }
+      if (acts) acts.style.display = 'block';
+      if (statusEl) statusEl.textContent = 'Gravado (' + formatarTimerRec(AUDIO_REC_DURACAO_SEG) + ')';
+      const fileInput = document.getElementById('audArquivo');
+      if (fileInput) fileInput.value = '';
+    };
+
+    AUDIO_REC_INICIO_MS = Date.now();
+    AUDIO_REC_DURACAO_SEG = 0;
+    AUDIO_RECORDER.start(250);
+
+    if (btn) {
+      btn.textContent = '■ Parar gravação';
+      btn.classList.remove('btn-primary');
+      btn.classList.add('btn-danger');
+    }
+    if (statusEl) statusEl.textContent = 'Gravando...';
+    if (timerEl) {
+      timerEl.textContent = '00:00';
+      timerEl.classList.add('recording');
+    }
+
+    AUDIO_REC_TIMER_ID = setInterval(function() {
+      AUDIO_REC_DURACAO_SEG = Math.floor((Date.now() - AUDIO_REC_INICIO_MS) / 1000);
+      if (timerEl) timerEl.textContent = formatarTimerRec(AUDIO_REC_DURACAO_SEG);
+    }, 500);
+  } catch (err) {
+    mostrarToast('Permissão de microfone recusada: ' + (err && err.message ? err.message : 'erro'));
+  }
+}
+
+function pararGravacaoAudio() {
+  if (AUDIO_RECORDER && AUDIO_RECORDER.state === 'recording') {
+    AUDIO_REC_DURACAO_SEG = Math.max(1, Math.floor((Date.now() - AUDIO_REC_INICIO_MS) / 1000));
+    AUDIO_RECORDER.stop();
+  }
+}
+
+function descartarGravacaoAudio() {
+  if (AUDIO_RECORDER && AUDIO_RECORDER.state === 'recording') {
+    AUDIO_REC_CHUNKS = [];
+    AUDIO_RECORDER.stop();
+  }
+  if (AUDIO_REC_TIMER_ID) { clearInterval(AUDIO_REC_TIMER_ID); AUDIO_REC_TIMER_ID = null; }
+  if (AUDIO_REC_STREAM) {
+    AUDIO_REC_STREAM.getTracks().forEach(function(t) { t.stop(); });
+    AUDIO_REC_STREAM = null;
+  }
+  if (AUDIO_REC_URL) {
+    try { URL.revokeObjectURL(AUDIO_REC_URL); } catch (e) {}
+    AUDIO_REC_URL = '';
+  }
+  AUDIO_REC_BLOB = null;
+  AUDIO_REC_CHUNKS = [];
+  AUDIO_REC_DURACAO_SEG = 0;
+  const prev = document.getElementById('audRecPreview');
+  const acts = document.getElementById('audRecActions');
+  const timerEl = document.getElementById('audRecTimer');
+  const statusEl = document.getElementById('audRecStatus');
+  const btn = document.getElementById('btnRecAudioToggle');
+  if (prev) { prev.pause(); prev.removeAttribute('src'); prev.style.display = 'none'; }
+  if (acts) acts.style.display = 'none';
+  if (timerEl) { timerEl.textContent = '00:00'; timerEl.classList.remove('recording'); }
+  if (statusEl) statusEl.textContent = 'Pronto';
+  if (btn) {
+    btn.textContent = '● Gravar take';
+    btn.classList.remove('btn-danger');
+    btn.classList.add('btn-primary');
+  }
 }
 
 function enviarAudioDrive(event) {
@@ -3058,9 +3276,17 @@ function enviarAudioDrive(event) {
     return;
   }
 
-  const file = document.getElementById('audArquivo').files[0];
-  if (!file) return;
-  if (file.size > 15 * 1024 * 1024) { mostrarToast('Arquivo excede o limite de 15 MB'); return; }
+  const fileInput = document.getElementById('audArquivo').files[0];
+  const fonteAudio = fileInput || AUDIO_REC_BLOB;
+  if (!fonteAudio) {
+    mostrarToast('Grave um take ou selecione um arquivo de áudio');
+    return;
+  }
+  if (fonteAudio.size > 15 * 1024 * 1024) { mostrarToast('Arquivo excede o limite de 15 MB'); return; }
+
+  const mimeEnvio = fileInput ? (fileInput.type || 'audio/mpeg') : (AUDIO_REC_MIME || 'audio/webm');
+  const extPadrao = mimeEnvio.indexOf('mp4') !== -1 ? 'm4a' : (mimeEnvio.indexOf('ogg') !== -1 ? 'ogg' : 'webm');
+  const nomeArquivo = fileInput ? fileInput.name : ('take-' + (APP_STATE.dataIso || 'hoje') + '-' + Date.now() + '.' + extPadrao);
 
   btn.disabled = true; btn.textContent = 'Enviando...';
   const reader = new FileReader();
@@ -3068,8 +3294,9 @@ function enviarAudioDrive(event) {
     const base64 = e.target.result.split(',')[1];
     chamarApi('uploadAudioDrive', {
         base64: base64,
-        mimeType: file.type || 'audio/mpeg',
-        fileName: file.name,
+        mimeType: mimeEnvio,
+        fileName: nomeArquivo,
+        duracao: (!fileInput && AUDIO_REC_DURACAO_SEG) ? String(AUDIO_REC_DURACAO_SEG) : '',
         data: document.getElementById('audData').value || APP_STATE.dataIso,
         titulo: document.getElementById('audTitulo').value.trim(),
         tipoVinculo: document.getElementById('audTipoVinculo').value,
@@ -3090,7 +3317,7 @@ function enviarAudioDrive(event) {
         mostrarToast('Erro: ' + err.message);
       });
   };
-  reader.readAsDataURL(file);
+  reader.readAsDataURL(fonteAudio);
 }
 
 function excluirAudioSalvo(btn) {

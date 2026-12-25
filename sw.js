@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coach-musical-static-v2';
+const CACHE_NAME = 'coach-musical-static-v3';
 const STATIC_ASSETS = [
   './',
   './index.html',

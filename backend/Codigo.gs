@@ -862,6 +862,49 @@ function salvarModeloGemini(modelo) {
   });
 }
 
+function montarContextoAluno_(ss, instrumentoAlvo) {
+  const partes = [];
+  try {
+    const diario = lerAbaComoObjetos_(ss.getSheetByName('Diário de Prática'));
+    const recentes = diario.slice(-5).reverse().map(function(d) {
+      return [d['Data'], d['Instrumento'], (d['Minutos Praticados'] || '0') + 'min', d['Sensação'], d['Música ou App Externo'], d['BPM Alcançado'] ? d['BPM Alcançado'] + ' BPM' : ''].filter(Boolean).join(' ');
+    });
+    if (recentes.length) {
+      partes.push('Últimas práticas: ' + recentes.join(' | '));
+    }
+
+    const rep = lerAbaComoObjetos_(ss.getSheetByName('Repertório Banda'));
+    const emEstudo = rep.filter(function(m) {
+      return ['Status Guitarra', 'Status Violão', 'Status Piano', 'Status Bateria', 'Status Voz', 'Status Baixo'].some(function(col) {
+        const st = String(m[col] || '');
+        return st === 'Em estudo' || st === 'Quase pronta';
+      });
+    }).slice(0, 5).map(function(m) {
+      const bpmTxt = (m['BPM Atual'] && m['BPM']) ? (' (' + m['BPM Atual'] + '/' + m['BPM'] + ' BPM)') : '';
+      return m['Título'] + (m['Artista'] ? ' - ' + m['Artista'] : '') + bpmTxt;
+    });
+    if (emEstudo.length) {
+      partes.push('Músicas em estudo: ' + emEstudo.join('; '));
+    }
+
+    const bib = lerAbaComoObjetos_(ss.getSheetByName('Biblioteca de Estudos'));
+    const aulasInst = bib.filter(function(a) { return a['Instrumento'] === instrumentoAlvo; });
+    const concluidas = aulasInst.filter(function(a) { return a['Concluído'] === 'Sim'; });
+    if (aulasInst.length) {
+      const ultimasConcl = concluidas.slice(-3).map(function(a) { return a['Título']; }).join(', ');
+      partes.push('Biblioteca (' + instrumentoAlvo + '): ' + concluidas.length + '/' + aulasInst.length + ' aulas concluídas' + (ultimasConcl ? ' (recentes: ' + ultimasConcl + ')' : ''));
+    }
+
+    const desafios = lerDesafiosComIndice_(ss.getSheetByName('Desafio Mensal'));
+    if (desafios.length) {
+      const atual = desafios[desafios.length - 1];
+      partes.push('Desafio atual: ' + atual['Título do Desafio'] + ' [' + atual['Status'] + ']');
+    }
+  } catch (e) {}
+
+  return partes.length ? ('Contexto atual do aluno na planilha:\n- ' + partes.join('\n- ') + '\n') : '';
+}
+
 function consultarCoachGemini(payload) {
   const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!apiKey) {
@@ -878,10 +921,14 @@ function consultarCoachGemini(payload) {
   const pergunta = String(payload.pergunta || '').trim();
   if (!pergunta) throw new Error('Informe a dúvida ou solicitação.');
 
+  const contextoAluno = montarContextoAluno_(ss, instrumento);
+
   const promptSistema =
     'Você é um instrutor musical técnico. O aluno estuda em blocos de até 30 minutos (5 min aquecimento, 15 min foco, 10 min improviso). ' +
     'Setup: Guitarra Epiphone SG Special, Violão Ashland Folk, Piano Wonder WR-120, Bateria Roland TD-07DMK, Ukulele, Kalimba, Voz, PreSonus AudioBox USB, iRig HD 2, Zoom G1X Four, Blue YetiCaster, GarageBand, TONEX e Yousician. ' +
     'Frente selecionada: ' + instrumento + '. Nível: ' + nivel + '. ' +
+    contextoAluno +
+    'Considere o contexto do aluno quando relevante para personalizar a recomendação. ' +
     'Responda em português do Brasil de forma objetiva, técnica e prática. ' +
     'Retorne EXCLUSIVAMENTE um JSON válido (sem blocos markdown) com as chaves: ' +
     '{"titulo":"título curto da aula","categoria":"Técnica, Escalas, Acordes, Ritmo, Harmonia, Teoria ou Timbre","resumo":"objetivo em 1 frase","conteudo":"explicação prática completa com passo a passo e BPM sugerido","bpm":"apenas número de BPM sugerido ou vazio"}';
@@ -1207,13 +1254,14 @@ function atualizarTomCapoMusica(idMusica, tomPratica, capo) {
 
 function detectarMimeAudio_(nomeArquivo, mimeOriginal) {
   const nome = String(nomeArquivo || '').toLowerCase();
+  if (nome.endsWith('.webm')) return 'audio/webm';
   if (nome.endsWith('.m4a') || nome.endsWith('.mp4')) return 'audio/mp4';
   if (nome.endsWith('.mp3')) return 'audio/mpeg';
   if (nome.endsWith('.wav')) return 'audio/wav';
   if (nome.endsWith('.ogg')) return 'audio/ogg';
   if (nome.endsWith('.aac')) return 'audio/aac';
   if (nome.endsWith('.flac')) return 'audio/flac';
-  if (mimeOriginal && String(mimeOriginal).indexOf('audio/') === 0) return mimeOriginal;
+  if (mimeOriginal && String(mimeOriginal).indexOf('audio/') === 0) return String(mimeOriginal).split(';')[0];
   return 'audio/mp4';
 }
 
