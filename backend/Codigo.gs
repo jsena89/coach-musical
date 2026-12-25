@@ -1,5 +1,6 @@
 const EMAIL_AUTORIZADO = 'jsena89@gmail.com';
 const SCHEMA_VERSION_ATUAL = '12.0';
+const GEMINI_MODEL_PADRAO = 'gemini-2.5-flash';
 const SESSION_TTL_DIAS = 30;
 const SESSION_TTL_SEGUNDOS = SESSION_TTL_DIAS * 24 * 60 * 60;
 
@@ -208,6 +209,22 @@ function obterOuCriarSegredoSessao_() {
   });
 }
 
+function rotacionarSegredoSessao_() {
+  return comLock_(function() {
+    const props = PropertiesService.getScriptProperties();
+    const entropia = [
+      Utilities.getUuid(),
+      Utilities.getUuid(),
+      String(Date.now()),
+      String(Math.random())
+    ].join('|');
+    const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, entropia, Utilities.Charset.UTF_8);
+    const novoSegredo = base64UrlEncodeBytes_(digest);
+    props.setProperty('SESSION_SECRET', novoSegredo);
+    return { revogadas: true };
+  });
+}
+
 function gerarTokenSessao_(email) {
   const secret = obterOuCriarSegredoSessao_();
   const agoraSeg = Math.floor(Date.now() / 1000);
@@ -386,6 +403,9 @@ function executarAcao_(action, payload, sessao) {
         email: sessao.email,
         expiresAt: new Date(sessao.exp * 1000).toISOString()
       };
+
+    case 'revogarTodasSessoes':
+      return rotacionarSegredoSessao_();
 
     case 'setupPlanilha':
       setupPlanilha();
@@ -585,14 +605,14 @@ function popularDadosIniciais_(ss) {
       ['BLOCO_3_MIN', '10', 'Duração em minutos do bloco 3'],
       ['PASTA_AUDIOS_DRIVE_ID', '', 'ID da pasta do Google Drive para áudios'],
       ['PASTA_CIFRAS_DRIVE_ID', '', 'ID da pasta do Google Drive para cifras e partituras'],
-      ['GEMINI_MODEL', 'gemini-3.8-flash', 'Modelo da API do Gemini']
+      ['GEMINI_MODEL', GEMINI_MODEL_PADRAO, 'Modelo da API do Gemini']
     ];
     abaConfig.getRange(2, 1, configs.length, configs[0].length).setValues(configs);
   } else {
     const cfgVals = abaConfig.getDataRange().getValues();
     for (let i = 1; i < cfgVals.length; i++) {
-      if (String(cfgVals[i][0]) === 'GEMINI_MODEL' && String(cfgVals[i][1]).trim() === 'gemini-2.5-flash') {
-        abaConfig.getRange(i + 1, 2).setValue('gemini-3.8-flash');
+      if (String(cfgVals[i][0]) === 'GEMINI_MODEL' && String(cfgVals[i][1]).trim() === 'gemini-3.8-flash') {
+        abaConfig.getRange(i + 1, 2).setValue(GEMINI_MODEL_PADRAO);
       }
     }
   }
@@ -825,7 +845,7 @@ function salvarModeloGemini(modelo) {
     const ss = obterPlanilha_();
     const sheet = ss.getSheetByName('Configurações');
     const dados = sheet.getDataRange().getValues();
-    const limpo = String(modelo || '').trim() || 'gemini-3.8-flash';
+    const limpo = String(modelo || '').trim() || GEMINI_MODEL_PADRAO;
 
     let encontrado = false;
     for (let i = 1; i < dados.length; i++) {
@@ -851,7 +871,7 @@ function consultarCoachGemini(payload) {
   const ss = obterPlanilha_();
   const configs = lerAbaComoObjetos_(ss.getSheetByName('Configurações'));
   const itemModelo = configs.find(function(c) { return c['Chave'] === 'GEMINI_MODEL'; });
-  const modelo = (itemModelo && itemModelo['Valor']) ? String(itemModelo['Valor']).trim() : 'gemini-3.8-flash';
+  const modelo = (itemModelo && itemModelo['Valor']) ? String(itemModelo['Valor']).trim() : GEMINI_MODEL_PADRAO;
 
   const instrumento = payload.instrumento || 'Guitarra';
   const nivel = payload.nivel || 'Básico';
@@ -866,7 +886,7 @@ function consultarCoachGemini(payload) {
     'Retorne EXCLUSIVAMENTE um JSON válido (sem blocos markdown) com as chaves: ' +
     '{"titulo":"título curto da aula","categoria":"Técnica, Escalas, Acordes, Ritmo, Harmonia, Teoria ou Timbre","resumo":"objetivo em 1 frase","conteudo":"explicação prática completa com passo a passo e BPM sugerido","bpm":"apenas número de BPM sugerido ou vazio"}';
 
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent?key=' + encodeURIComponent(apiKey);
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent';
   const body = {
     contents: [
       {
@@ -883,6 +903,9 @@ function consultarCoachGemini(payload) {
   const response = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/json',
+    headers: {
+      'x-goog-api-key': apiKey
+    },
     payload: JSON.stringify(body),
     muteHttpExceptions: true
   });
@@ -1007,6 +1030,12 @@ function alternarConclusaoAula(idAula, concluido) {
     const ss = obterPlanilha_();
     const sheet = ss.getSheetByName('Biblioteca de Estudos');
     const dados = sheet.getDataRange().getValues();
+    const cabecalhos = dados[0] || [];
+    const colConcluido = cabecalhos.indexOf('Concluído');
+    const colDataConclusao = cabecalhos.indexOf('Data de Conclusão');
+    if (colConcluido === -1 || colDataConclusao === -1) {
+      throw new Error('Colunas de conclusão não encontradas na Biblioteca de Estudos.');
+    }
     const hojeIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
 
     const statusTexto = concluido ? 'Sim' : 'Não';
@@ -1014,8 +1043,8 @@ function alternarConclusaoAula(idAula, concluido) {
 
     for (let i = 1; i < dados.length; i++) {
       if (String(dados[i][0]) === String(idAula)) {
-        sheet.getRange(i + 1, 12).setValue(statusTexto);
-        sheet.getRange(i + 1, 13).setValue(dataConclusao);
+        sheet.getRange(i + 1, colConcluido + 1).setValue(statusTexto);
+        sheet.getRange(i + 1, colDataConclusao + 1).setValue(dataConclusao);
         return { idAula: idAula, concluido: statusTexto, dataConclusao: dataConclusao };
       }
     }
@@ -1197,7 +1226,7 @@ function analisarAudioGemini(idAudio) {
   const ss = obterPlanilha_();
   const configs = lerAbaComoObjetos_(ss.getSheetByName('Configurações'));
   const itemModelo = configs.find(function(c) { return c['Chave'] === 'GEMINI_MODEL'; });
-  const modelo = (itemModelo && itemModelo['Valor']) ? String(itemModelo['Valor']).trim() : 'gemini-3.8-flash';
+  const modelo = (itemModelo && itemModelo['Valor']) ? String(itemModelo['Valor']).trim() : GEMINI_MODEL_PADRAO;
 
   const sheet = ss.getSheetByName('Linha do Tempo Áudios');
   const dados = sheet.getDataRange().getValues();
@@ -1247,7 +1276,7 @@ function analisarAudioGemini(idAudio) {
     '3. Equilíbrio entre voz e acompanhamento (se houver instrumento).\n' +
     '4. Dois ajustes práticos imediatos para a próxima gravação (incluindo sugestão de tonalidade/capo se necessário).';
 
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent?key=' + encodeURIComponent(apiKey);
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent';
   const body = {
     contents: [
       {
@@ -1271,6 +1300,9 @@ function analisarAudioGemini(idAudio) {
   const response = UrlFetchApp.fetch(url, {
     method: 'post',
     contentType: 'application/json',
+    headers: {
+      'x-goog-api-key': apiKey
+    },
     payload: JSON.stringify(body),
     muteHttpExceptions: true
   });
@@ -1424,10 +1456,14 @@ function salvarTimbre(dados) {
 
     let favAtual = dados.favorito === 'Sim' ? 'Sim' : 'Não';
     let linhaAlvo = -1;
+    let existente = {};
     if (dados.idTimbre) {
       for (let i = 1; i < linhas.length; i++) {
         if (String(linhas[i][0]) === String(dados.idTimbre)) {
           linhaAlvo = i + 1;
+          for (let j = 0; j < cabecalhos.length; j++) {
+            existente[cabecalhos[j]] = String(linhas[i][j] || '');
+          }
           if (dados.favorito === undefined && colFav !== -1) {
             favAtual = String(linhas[i][colFav] || 'Não');
           }
@@ -1436,24 +1472,28 @@ function salvarTimbre(dados) {
       }
     }
 
-    const valores = [
-      idTimbre,
-      dados.nome || '',
-      dados.instrumento || '',
-      dados.equipamento || '',
-      dados.patch || '',
-      dados.cadeia || '',
-      dados.ajustes || '',
-      dados.microfone || '',
-      dados.estilo || '',
-      dados.observacoes || '',
-      favAtual
-    ];
+    const mapaCampos = {
+      'ID Timbre': idTimbre,
+      'Nome do Preset': dados.nome || '',
+      'Instrumento': dados.instrumento || '',
+      'Equipamento Principal': dados.equipamento || '',
+      'Número do Patch ou Kit': dados.patch || '',
+      'Cadeia de Sinal': dados.cadeia || '',
+      'Ajustes Chave': dados.ajustes || '',
+      'Posição do Microfone': dados.microfone || '',
+      'Estilo de Uso': dados.estilo || '',
+      'Observações': dados.observacoes || '',
+      'Favorito': favAtual
+    };
+
+    const linhaFinal = cabecalhos.map(function(col) {
+      return mapaCampos.hasOwnProperty(col) ? mapaCampos[col] : (existente[col] || '');
+    });
 
     if (linhaAlvo > 0) {
-      sheet.getRange(linhaAlvo, 1, 1, valores.length).setValues([valores]);
+      sheet.getRange(linhaAlvo, 1, 1, linhaFinal.length).setValues([linhaFinal]);
     } else {
-      sheet.appendRow(valores);
+      sheet.appendRow(linhaFinal);
     }
     return lerAbaComoObjetos_(sheet);
   });
@@ -1635,26 +1675,44 @@ function salvarDesafioMensal(dados) {
   return comLock_(function() {
     const ss = obterPlanilha_();
     const sheet = ss.getSheetByName('Desafio Mensal');
+    const linhas = sheet.getDataRange().getValues();
+    const cabecalhos = linhas[0] || ABAS_CONFIG['Desafio Mensal'];
     const lastRow = sheet.getLastRow();
 
     const dataRef = dados.mesAno || Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
-    const valores = [
-      dataRef,
-      dados.titulo || '',
-      dados.descricao || '',
-      dados.instrumentos || '',
-      dados.status || 'Em andamento',
-      dados.idAudioFinal || '',
-      dados.aprendizados || ''
-    ];
-
     const rowAlvo = Number(dados.rowIndex) || 0;
+    let linhaDestino = -1;
     if (!dados.novo && rowAlvo >= 2 && rowAlvo <= lastRow) {
-      sheet.getRange(rowAlvo, 1, 1, valores.length).setValues([valores]);
+      linhaDestino = rowAlvo;
     } else if (!dados.novo && lastRow > 1) {
-      sheet.getRange(lastRow, 1, 1, valores.length).setValues([valores]);
+      linhaDestino = lastRow;
+    }
+
+    const existente = {};
+    if (linhaDestino > 1 && linhas[linhaDestino - 1]) {
+      for (let j = 0; j < cabecalhos.length; j++) {
+        existente[cabecalhos[j]] = String(linhas[linhaDestino - 1][j] || '');
+      }
+    }
+
+    const mapaCampos = {
+      'Mês Ano': dataRef,
+      'Título do Desafio': dados.titulo || '',
+      'Descrição da Meta': dados.descricao || '',
+      'Instrumentos Previstos': dados.instrumentos || '',
+      'Status': dados.status || 'Em andamento',
+      'ID Áudio Final': dados.idAudioFinal || '',
+      'Aprendizados': dados.aprendizados || ''
+    };
+
+    const linhaFinal = cabecalhos.map(function(col) {
+      return mapaCampos.hasOwnProperty(col) ? mapaCampos[col] : (existente[col] || '');
+    });
+
+    if (linhaDestino > 1) {
+      sheet.getRange(linhaDestino, 1, 1, linhaFinal.length).setValues([linhaFinal]);
     } else {
-      sheet.appendRow(valores);
+      sheet.appendRow(linhaFinal);
     }
 
     return lerDesafiosComIndice_(sheet);

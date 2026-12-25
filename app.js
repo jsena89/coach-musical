@@ -476,9 +476,9 @@ async function atualizarSecaoSegurancaUI() {
   }
 }
 
-function sairDaSessao() {
-  if (!confirm('Deseja sair da sua conta neste dispositivo?')) return;
+function limparEstadoLocalAoSair() {
   salvarTokenSessao('');
+  try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
   APP_STATE = null;
   document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
   try {
@@ -487,9 +487,32 @@ function sairDaSessao() {
     }
   } catch (e) {}
   if (typeof TUNER_ATIVO !== 'undefined' && TUNER_ATIVO) pararAfinadorVocal();
-  if (typeof METRO_ATIVO !== 'undefined' && METRO_ATIVO) pararMetronomo();
+  if (typeof METRO_RODANDO !== 'undefined' && METRO_RODANDO) pararMetronomo();
+  if (typeof VOCALIZE_RODANDO !== 'undefined' && VOCALIZE_RODANDO) pararVocalize();
   fecharMenuMobile();
+}
+
+function sairDaSessao() {
+  if (!confirm('Deseja sair da sua conta neste dispositivo?')) return;
+  limparEstadoLocalAoSair();
   exibirTelaLogin('');
+}
+
+function revogarTodasSessoes() {
+  if (!confirm('Encerrar todas as sessões ativas em todos os dispositivos? Você precisará fazer login novamente com o Google.')) return;
+  const btn = document.getElementById('btnRevogarSessoes');
+  if (btn) { btn.disabled = true; btn.textContent = 'Encerrando...'; }
+
+  chamarApi('revogarTodasSessoes')
+    .then(function() {
+      if (btn) { btn.disabled = false; btn.textContent = 'Encerrar todas as sessões'; }
+      limparEstadoLocalAoSair();
+      exibirTelaLogin('Todas as sessões foram encerradas. Faça login novamente.');
+    })
+    .catch(function(err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Encerrar todas as sessões'; }
+      mostrarToast('Erro: ' + (err && err.message ? err.message : 'não foi possível encerrar sessões'));
+    });
 }
 
 const CACHE_KEY = 'COACH_MUSICAL_CACHE_V12';
@@ -796,6 +819,18 @@ function esc(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function urlSegura(url) {
+  const limpa = String(url || '').trim();
+  if (!limpa) return '';
+  try {
+    const parsed = new URL(limpa);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch (e) {}
+  return '';
 }
 
 function emojiInst(nome) {
@@ -2769,15 +2804,22 @@ function renderizarRepertorio() {
           '<select data-id="' + esc(id) + '" data-col="' + esc(f.col) + '" onchange="alterarStatusMusicaSelect(this)">' + opts + '</select></div>';
       }).join('');
 
+      const hrefCc = urlSegura(links.cifraDirect);
+      const hrefCcBusca = urlSegura(links.cifraSearch);
+      const hrefSp = urlSegura(links.spotify);
+      const hrefYt = urlSegura(links.ytMusic);
+      const hrefDrive = urlSegura(m['Link Cifra Drive']);
+      const hrefRef = urlSegura(m['Link Referência']);
+
       detalheHtml =
         '<div class="compact-detail">' +
           '<div class="quick-links-bar">' +
-            '<a href="' + esc(links.cifraDirect) + '" target="_blank" rel="noopener" class="btn btn-primary btn-xs">Abrir Cifra</a>' +
-            '<a href="' + esc(links.cifraSearch) + '" target="_blank" rel="noopener" class="btn btn-xs">Buscar Cifra</a>' +
-            '<a href="' + esc(links.spotify) + '" target="_blank" rel="noopener" class="btn btn-xs">Spotify</a>' +
-            '<a href="' + esc(links.ytMusic) + '" target="_blank" rel="noopener" class="btn btn-xs">YT Music</a>' +
-            (m['Link Cifra Drive'] ? '<a href="' + esc(m['Link Cifra Drive']) + '" target="_blank" rel="noopener" class="btn btn-ok btn-xs">Cifra PDF</a>' : '') +
-            (m['Link Referência'] ? '<a href="' + esc(m['Link Referência']) + '" target="_blank" rel="noopener" class="btn btn-xs">Referência</a>' : '') +
+            (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-xs">Abrir Cifra</a>' : '') +
+            (hrefCcBusca ? '<a href="' + esc(hrefCcBusca) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Buscar Cifra</a>' : '') +
+            (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Spotify</a>' : '') +
+            (hrefYt ? '<a href="' + esc(hrefYt) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">YT Music</a>' : '') +
+            (hrefDrive ? '<a href="' + esc(hrefDrive) + '" target="_blank" rel="noopener noreferrer" class="btn btn-ok btn-xs">Cifra PDF</a>' : '') +
+            (hrefRef ? '<a href="' + esc(hrefRef) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Referência</a>' : '') +
           '</div>' +
           (m['Notas de Arranjo'] ? '<p style="margin-bottom:8px;color:var(--text-soft);font-size:13px;">' + esc(m['Notas de Arranjo']) + '</p>' : '') +
           transposeHtml +
@@ -2826,7 +2868,7 @@ function renderizarRepertorio() {
 // ==================== COACH GEMINI ====================
 function atualizarStatusGeminiUI() {
   const ok = Boolean(APP_STATE && APP_STATE.geminiConfigurada);
-  const modelo = (APP_STATE && APP_STATE.configuracoes && APP_STATE.configuracoes['GEMINI_MODEL']) || 'gemini-3.8-flash';
+  const modelo = (APP_STATE && APP_STATE.configuracoes && APP_STATE.configuracoes['GEMINI_MODEL']) || 'gemini-2.5-flash';
   document.getElementById('inputGeminiModel').value = modelo;
   document.getElementById('statusGeminiTexto').textContent = ok
     ? 'Conectado (' + modelo + ')'
@@ -2842,7 +2884,7 @@ function alternarCaixaChaveGemini() {
 function salvarConfigApiGemini() {
   const btn = document.getElementById('btnSalvarChaveGemini');
   const key = document.getElementById('inputGeminiKey').value.trim();
-  const modelo = document.getElementById('inputGeminiModel').value.trim() || 'gemini-3.8-flash';
+  const modelo = document.getElementById('inputGeminiModel').value.trim() || 'gemini-2.5-flash';
   btn.disabled = true; btn.textContent = 'Salvando...';
 
   chamarApi('salvarModeloGemini', { modelo: modelo })
@@ -3064,6 +3106,14 @@ function excluirAudioSalvo(btn) {
     .catch(function(e) { mostrarToast('Erro: ' + e.message); });
 }
 
+let AUDIO_PLAYER_ABERTO_ID = null;
+
+function alternarPlayerAudio(btn) {
+  const id = btn.getAttribute('data-id');
+  AUDIO_PLAYER_ABERTO_ID = (AUDIO_PLAYER_ABERTO_ID === id) ? null : id;
+  renderizarTimelineAudios();
+}
+
 function renderizarTimelineAudios() {
   const todos = APP_STATE.audios || [];
   document.getElementById('audioTotalBadge').textContent = todos.length + (todos.length === 1 ? ' gravação' : ' gravações') + ' no Google Drive';
@@ -3080,7 +3130,11 @@ function renderizarTimelineAudios() {
     const id = a['ID Áudio'];
     const fileId = a['Drive File ID'];
     const meta = [formatarDataBr(a['Data da Gravação']), a['Tipo de Vínculo'], a['ID Referência'], a['Instrumentos Usados']].filter(Boolean).join(' • ');
-    const playerHtml = fileId ? '<iframe class="audio-frame" src="https://drive.google.com/file/d/' + esc(fileId) + '/preview" allow="autoplay"></iframe>' : '';
+    const playerAberto = AUDIO_PLAYER_ABERTO_ID === id;
+    const playerHtml = (fileId && playerAberto)
+      ? '<iframe class="audio-frame" loading="lazy" src="https://drive.google.com/file/d/' + esc(fileId) + '/preview" allow="autoplay"></iframe>'
+      : '';
+    const hrefDrive = urlSegura(a['Link Drive']);
 
     return '<div class="lesson-card">' +
       '<div class="row-between" style="align-items:flex-start;">' +
@@ -3094,8 +3148,9 @@ function renderizarTimelineAudios() {
       (a['Reflexão de Evolução'] ? '<p style="margin-top:6px;color:var(--text-soft);">' + esc(a['Reflexão de Evolução']) + '</p>' : '') +
       playerHtml +
       '<div class="row-wrap" style="margin-top:10px;">' +
+        (fileId ? '<button type="button" class="btn btn-xs" data-id="' + esc(id) + '" onclick="alternarPlayerAudio(this)">' + (playerAberto ? 'Fechar player' : '▶ Ouvir take') + '</button>' : '') +
         (fileId ? '<button type="button" class="btn btn-primary btn-xs" data-id="' + esc(id) + '" onclick="solicitarAnaliseAudio(this)">' + (a['Análise Vocal IA'] ? 'Reanalisar voz (IA)' : 'Analisar voz (IA)') + '</button>' : '') +
-        (a['Link Drive'] ? '<a href="' + esc(a['Link Drive']) + '" target="_blank" class="btn btn-xs" style="text-decoration:none;">Abrir no Drive</a>' : '') +
+        (hrefDrive ? '<a href="' + esc(hrefDrive) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs" style="text-decoration:none;">Abrir no Drive</a>' : '') +
       '</div>' +
       (a['Análise Vocal IA'] ? '<div class="ai-analysis-box"><div class="label" style="margin-bottom:6px;">Análise Vocal (IA)</div>' + esc(a['Análise Vocal IA']) + '</div>' : '') +
     '</div>';
@@ -4372,6 +4427,11 @@ function pararAfinadorVocal() {
   atualizarWakeLock();
 }
 
+let TUNER_BUF = null;
+let TUNER_CORRS = null;
+let TUNER_LAST_FRAME_MS = 0;
+let TUNER_PITCH_WINDOW = [];
+
 function detectarPitchAutocorrelacao(buf, sampleRate) {
   const size = buf.length;
   let rms = 0;
@@ -4383,7 +4443,10 @@ function detectarPitchAutocorrelacao(buf, sampleRate) {
   const maxLag = Math.floor(sampleRate / 70);   // ~70 Hz
   let bestOffset = -1;
   let bestCorr = 0;
-  const corrs = new Float32Array(maxLag + 1);
+  if (!TUNER_CORRS || TUNER_CORRS.length < maxLag + 1) {
+    TUNER_CORRS = new Float32Array(maxLag + 1);
+  }
+  const corrs = TUNER_CORRS;
 
   for (let lag = minLag; lag <= maxLag; lag++) {
     let sum = 0;
@@ -4416,13 +4479,28 @@ function detectarPitchAutocorrelacao(buf, sampleRate) {
   return sampleRate / exactLag;
 }
 
-function atualizarLoopAfinador() {
+function atualizarLoopAfinador(timestamp) {
   if (!TUNER_ATIVO || !TUNER_ANALYSER) return;
-  const buf = new Float32Array(TUNER_ANALYSER.fftSize);
-  TUNER_ANALYSER.getFloatTimeDomainData(buf);
-  const freq = detectarPitchAutocorrelacao(buf, AUDIO_CTX.sampleRate);
 
-  if (freq > 0) {
+  const agora = timestamp || performance.now();
+  if (agora - TUNER_LAST_FRAME_MS < 66) {
+    TUNER_RAF_ID = requestAnimationFrame(atualizarLoopAfinador);
+    return;
+  }
+  TUNER_LAST_FRAME_MS = agora;
+
+  if (!TUNER_BUF || TUNER_BUF.length !== TUNER_ANALYSER.fftSize) {
+    TUNER_BUF = new Float32Array(TUNER_ANALYSER.fftSize);
+  }
+  TUNER_ANALYSER.getFloatTimeDomainData(TUNER_BUF);
+  const freqBruta = detectarPitchAutocorrelacao(TUNER_BUF, AUDIO_CTX.sampleRate);
+
+  if (freqBruta > 0) {
+    TUNER_PITCH_WINDOW.push(freqBruta);
+    if (TUNER_PITCH_WINDOW.length > 3) TUNER_PITCH_WINDOW.shift();
+    const ordenadas = TUNER_PITCH_WINDOW.slice().sort(function(a, b) { return a - b; });
+    const freq = ordenadas[Math.floor(ordenadas.length / 2)];
+
     const midiFloat = 69 + 12 * (Math.log(freq / 440) / Math.log(2));
     const midiRound = Math.round(midiFloat);
     const cents = Math.round((midiFloat - midiRound) * 100);
@@ -4449,6 +4527,8 @@ function atualizarLoopAfinador() {
       return x + ',' + y;
     }).join(' ');
     document.getElementById('tunerTraceLine').setAttribute('points', pts);
+  } else if (TUNER_PITCH_WINDOW.length) {
+    TUNER_PITCH_WINDOW = [];
   }
 
   TUNER_RAF_ID = requestAnimationFrame(atualizarLoopAfinador);

@@ -870,7 +870,7 @@
               </div>
               <div class="field">
                 <label for="inputGeminiModel">Modelo da API</label>
-                <input type="text" id="inputGeminiModel" placeholder="gemini-3.8-flash">
+                <input type="text" id="inputGeminiModel" placeholder="gemini-2.5-flash">
               </div>
               <div class="btn-row">
                 <button class="btn btn-primary btn-sm" id="btnSalvarChaveGemini" onclick="salvarConfigApiGemini()">Salvar configuração</button>
@@ -1218,6 +1218,7 @@
           <p id="secBioDesc" style="margin-bottom:14px;">Ative o desbloqueio local por digital ou biometria neste aparelho para exigir confirmação antes de exibir seus dados.</p>
           <div class="sec-actions">
             <button type="button" class="btn btn-primary" id="btnToggleBiometria" onclick="alternarBiometriaDispositivo()">Ativar desbloqueio por digital</button>
+            <button type="button" class="btn" id="btnRevogarSessoes" onclick="revogarTodasSessoes()">Encerrar todas as sessões</button>
             <button type="button" class="btn btn-danger" id="btnSairGestao" onclick="sairDaSessao()">Sair</button>
           </div>
           <div class="sec-session-info" id="secSessionInfo"></div>
