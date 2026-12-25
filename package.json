@@ -1,0 +1,16 @@
+{
+  "name": "coach-musical",
+  "version": "2.0.0",
+  "description": "Coach Musical — PWA de estudos musicais com Firebase Auth, Firestore Enterprise e Cloud Run",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "firebase-admin": "^13.0.2"
+  }
+}

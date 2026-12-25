@@ -1,9 +1,12 @@
-const CACHE_NAME = 'coach-musical-static-v5';
+const CACHE_NAME = 'coach-musical-static-v6';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './config.js',
+  './firebase-client.js',
+  './firebase-applet-config.json',
+  './data/acervo.json',
   './app.js',
   './manifest.json',
   './icons/icon-192.png',
@@ -44,8 +47,8 @@ self.addEventListener('fetch', function(event) {
 
   const url = new URL(req.url);
 
-  // Faz cache apenas de arquivos estáticos da mesma origem (nunca APIs externas ou Google Sign-In)
-  if (url.origin !== self.location.origin) {
+  // Faz cache apenas de arquivos estáticos da mesma origem e nunca de /api/
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return;
   }
 

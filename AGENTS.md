@@ -4,51 +4,27 @@ Estas diretrizes devem ser seguidas obrigatoriamente em todas as alterações fu
 
 ## 1. Segurança e Privacidade (Zero Segredos no Repositório)
 
-- **Nunca** salvar chaves de API, segredos, tokens ou dados pessoais/conteúdo da planilha no repositório Git.
-- Segredos do back-end (como `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID` e `SESSION_SECRET`) devem residir exclusivamente em `PropertiesService.getScriptProperties()` no Google Apps Script.
-- Nunca commitar arquivos `.env` com credenciais reais, dumps de planilhas, áudios ou cifras privadas.
-- A pasta `backup_atual/` serve apenas como referência histórica intacta da Fase 12 e não deve ser modificada.
+- **Nunca** salvar chaves de API privadas (como `GEMINI_API_KEY`), segredos de sessão ou dumps pessoais de dados no repositório Git.
+- A chave `GEMINI_API_KEY` reside exclusivamente no Firestore na coleção `segredos/{uid}`, com acesso bloqueado para clientes nas regras (`firestore.rules`) e lida apenas pelo back-end Cloud Run (`server.js`) via Firebase Admin SDK.
+- As pastas `backup_atual/` (referência intacta da Fase 12) e `backend/` (legado Apps Script) não devem ser modificadas nem expostas pelo servidor HTTP.
 
-## 2. Integridade da Planilha (Versão 12.0)
+## 2. Arquitetura Automatizada (Cloud Run + Firestore Enterprise + Firebase Auth)
 
-Manter **intactas** as **10 abas** e **todas as colunas** da versão `12.0` (`SCHEMA_VERSION_ATUAL = '12.0'`), sem renomear nem remover colunas existentes:
+- **Projeto Google Cloud:** `poised-buckeye-03zd3` (Starter Tier, região `us-east1`).
+- **Banco de Dados:** Firestore Enterprise (`coach-musical-db`), com esquema documentado em `firebase-blueprint.json` e regras auditadas em `firestore.rules`.
+- **Autenticação:** Firebase Auth (Login Google via `signInWithPopup`), restrito exclusivamente ao e-mail verificado `jsena89@gmail.com` tanto nas regras do Firestore quanto no back-end (`server.js`).
+- **Back-end & Hospedagem:** `server.js` (Node.js 22 + Express) implantado automaticamente no **Google Cloud Run** (`coach-musical`), servindo o PWA estático e os endpoints `/api/gemini/*`.
+- **Acervo Base:** `data/acervo.json` fornece as 136 aulas base, 30 questões de quiz e 10 improvisos instantaneamente, mesclados com o progresso e aulas customizadas salvas no Firestore.
 
-1. **`Plano Semanal`**: `Dia da Semana`, `Instrumento Principal`, `Instrumento Secundário`, `Tipo de Sessão`, `Setup Padrão`, `Foco Bloco 5 min`, `Foco Bloco 15 min`, `Foco Bloco 10 min`
-2. **`Instrumentos`**: `Nome`, `Ativo`, `Equipamento Padrão`, `Cor no Painel`
-3. **`Biblioteca de Estudos`**: `ID Aula`, `Instrumento`, `Nível`, `Ordem do Bloco`, `Categoria`, `Título`, `Resumo do Objetivo`, `Conteúdo Texto`, `Tipo Visual SVG`, `Dados SVG JSON`, `Obrigatório para Progresso`, `Concluído`, `Data de Conclusão`, `Origem`, `Link Anexo Drive`, `BPM Sugerido`
-4. **`Diário de Prática`**: `ID Sessão`, `Data`, `Instrumento`, `Minutos Praticados`, `Tipo de Registro`, `Sensação`, `ID Aula Ref`, `Música ou App Externo`, `BPM Alcançado`, `Anotações`
-5. **`Gerador de Improviso`**: `ID Improviso`, `Nível`, `Estilo`, `Progressão em Graus`, `Escala Sugerida`, `Compasso`, `BPM Mínimo`, `BPM Máximo`, `Dica Prática`
-6. **`Caderno de Timbres`**: `ID Timbre`, `Nome do Preset`, `Instrumento`, `Equipamento Principal`, `Número do Patch ou Kit`, `Cadeia de Sinal`, `Ajustes Chave`, `Posição do Microfone`, `Estilo de Uso`, `Observações`, `Favorito`
-7. **`Repertório Banda`**: `ID Música`, `Título`, `Artista`, `Tonalidade`, `BPM`, `Status Guitarra`, `Status Violão`, `Status Piano`, `Status Bateria`, `Status Voz`, `Link Cifra Drive`, `Link Referência`, `Notas de Arranjo`, `Status Baixo`, `Estilo`, `Lista Repertório`, `BPM Atual`, `Tom Prática`, `Capo`, `Link Cifra Club`, `Link Spotify`, `Link YT Music`
-8. **`Linha do Tempo Áudios`**: `ID Áudio`, `Data da Gravação`, `Título do Take`, `Instrumentos Usados`, `Tipo de Vínculo`, `ID Referência`, `Drive File ID`, `Link Drive`, `Duração em Segundos`, `Reflexão de Evolução`, `Análise Vocal IA`
-9. **`Desafio Mensal`**: `Mês Ano`, `Título do Desafio`, `Descrição da Meta`, `Instrumentos Previstos`, `Status`, `ID Áudio Final`, `Aprendizados`
-10. **`Configurações`**: `Chave`, `Valor`, `Descrição`
+## 3. Funcionalidades da Fase 12 e Evoluções a Preservar
 
-## 3. Funcionalidades da Fase 12 a Preservar
+Todas as funcionalidades existentes devem ser preservadas integralmente:
 
-Todas as funcionalidades existentes na Fase 12 devem ser preservadas integralmente na migração e nas próximas versões:
-
-- Menu lateral recolhível (desktop e mobile)
-- Tema claro e escuro com persistência local
-- Listas expansíveis de práticas e repertório
-- Links de **Cifra Club**, **Spotify** e **YT Music** (geração automática e edição)
-- **Vocalizes**
-- **Afinador vocal**
-- **Transposição com capotraste**
-- **Quiz** de teoria musical
-- **Coach IA** (integração Gemini e salvamento na Biblioteca de Estudos)
-- **Análise vocal IA** (análise de áudios salvos no Google Drive via Gemini)
-- **Dashboard de evolução** (métricas, diário, desafio mensal e linha do tempo de áudios)
-
-## 4. Protocolo de Comunicação Front-end ↔ Google Apps Script
-
-- Toda comunicação entre o front-end e o Google Apps Script (`backend/Codigo.gs`) deve ser feita usando `fetch` com:
-  - **Método**: `POST`
-  - **Cabeçalho**: `Content-Type: text/plain` (evita preflight `OPTIONS` e bloqueios de CORS no Apps Script)
-  - **Corpo**: string JSON (`JSON.stringify({ action, token, payload })`)
-- O back-end sempre responde em JSON no formato padronizado:
-  - Sucesso: `{ "ok": true, "data": ... }`
-  - Erro: `{ "ok": false, "error": "mensagem de erro" }`
-- Autenticação:
-  - A ação `login` recebe `{ action: "login", payload: { idToken } }` (ou `idToken` na raiz), valida o Google ID Token via `https://oauth2.googleapis.com/tokeninfo`, confirma `aud === GOOGLE_CLIENT_ID` e e-mail verificado do proprietário autorizado, e retorna um token de sessão assinado com **HMAC-SHA256** válido por **30 dias**.
-  - Todas as demais ações exigem esse `token` de sessão válido antes de executar qualquer operação.
+- Menu lateral recolhível (desktop, iPad e mobile) e tema claro/escuro com estética de estúdio moderno
+- Plano Semanal, Timer de 3 blocos, Metrônomo *lookahead* com Gap Click, Tap Tempo, Subdivisões, Rampa de BPM, Rudimentos de Bateria e atalhos de teclado
+- Diário de Prática com fila offline e sincronização automática
+- Repertório Musical com transposição/capotraste, links Cifra Club / Spotify / YT Music e **Modo Ensaio / Setlist** em tela cheia
+- Biblioteca de Estudos com diagramas SVG interativos
+- Coach IA contextualizado (Gemini via Cloud Run) e Análise Vocal IA
+- Vocalizes, Afinador Vocal otimizado, Quiz de teoria, Gerador de Improviso, Caderno de Timbres, Gravador integrado (`MediaRecorder`), Dashboard de Evolução e controle de Módulos Visíveis na aba Gestão
+- Desbloqueio biométrico local (WebAuthn) opcional na aba Gestão

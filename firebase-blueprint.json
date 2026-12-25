@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "PlanoDia": {
+      "title": "Plano Semanal",
+      "description": "Rotina musical configurada para um dia da semana.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "dia": { "type": "string", "maxLength": 30 },
+        "principal": { "type": "string", "maxLength": 60 },
+        "secundario": { "type": "string", "maxLength": 60 },
+        "tipo": { "type": "string", "maxLength": 60 },
+        "setup": { "type": "string", "maxLength": 500 },
+        "foco1": { "type": "string", "maxLength": 300 },
+        "foco2": { "type": "string", "maxLength": 300 },
+        "foco3": { "type": "string", "maxLength": 300 },
+        "ordem": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "dia", "ordem"]
+    },
+    "Instrumento": {
+      "title": "Instrumento",
+      "description": "Instrumento cadastrado pelo músico.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "nome": { "type": "string", "maxLength": 60 },
+        "ativo": { "type": "string", "maxLength": 10 },
+        "equipamento": { "type": "string", "maxLength": 300 },
+        "cor": { "type": "string", "maxLength": 20 },
+        "ordem": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "nome", "ativo", "ordem"]
+    },
+    "AulaBiblioteca": {
+      "title": "Aula da Biblioteca de Estudos",
+      "description": "Aula personalizada, gerada pelo Coach IA ou registro de conclusão de aula base.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idAula": { "type": "string", "maxLength": 80 },
+        "instrumento": { "type": "string", "maxLength": 60 },
+        "nivel": { "type": "string", "maxLength": 40 },
+        "ordem": { "type": "string", "maxLength": 20 },
+        "categoria": { "type": "string", "maxLength": 60 },
+        "titulo": { "type": "string", "maxLength": 200 },
+        "resumo": { "type": "string", "maxLength": 500 },
+        "conteudo": { "type": "string", "maxLength": 8000 },
+        "tipoSvg": { "type": "string", "maxLength": 60 },
+        "dadosSvg": { "type": "string", "maxLength": 4000 },
+        "obrigatorio": { "type": "string", "maxLength": 10 },
+        "concluido": { "type": "string", "maxLength": 10 },
+        "dataConclusao": { "type": "string", "maxLength": 20 },
+        "origem": { "type": "string", "maxLength": 40 },
+        "linkDrive": { "type": "string", "maxLength": 1000 },
+        "bpm": { "type": "string", "maxLength": 20 },
+        "excluida": { "type": "boolean" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "idAula"]
+    },
+    "SessaoPratica": {
+      "title": "Sessão do Diário de Prática",
+      "description": "Registro de uma sessão de prática musical.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idSessao": { "type": "string", "maxLength": 80 },
+        "data": { "type": "string", "maxLength": 20 },
+        "instrumento": { "type": "string", "maxLength": 60 },
+        "minutos": { "type": "number" },
+        "tipoRegistro": { "type": "string", "maxLength": 60 },
+        "sensacao": { "type": "string", "maxLength": 40 },
+        "idAulaRef": { "type": "string", "maxLength": 80 },
+        "musicaOuApp": { "type": "string", "maxLength": 300 },
+        "bpm": { "type": "string", "maxLength": 20 },
+        "anotacoes": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "idSessao", "data", "instrumento", "minutos"]
+    },
+    "Timbre": {
+      "title": "Preset do Caderno de Timbres",
+      "description": "Preset de timbre, pedal ou amplificador.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idTimbre": { "type": "string", "maxLength": 80 },
+        "nome": { "type": "string", "maxLength": 150 },
+        "instrumento": { "type": "string", "maxLength": 60 },
+        "equipamento": { "type": "string", "maxLength": 150 },
+        "patch": { "type": "string", "maxLength": 100 },
+        "cadeia": { "type": "string", "maxLength": 500 },
+        "ajustes": { "type": "string", "maxLength": 4000 },
+        "microfone": { "type": "string", "maxLength": 150 },
+        "estilo": { "type": "string", "maxLength": 80 },
+        "observacoes": { "type": "string", "maxLength": 2000 },
+        "favorito": { "type": "string", "maxLength": 10 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "idTimbre", "nome"]
+    },
+    "MusicaRepertorio": {
+      "title": "Música do Repertório",
+      "description": "Música cadastrada no repertório com tonalidade, capo, BPM e links.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idMusica": { "type": "string", "maxLength": 80 },
+        "titulo": { "type": "string", "maxLength": 200 },
+        "artista": { "type": "string", "maxLength": 150 },
+        "tonalidade": { "type": "string", "maxLength": 20 },
+        "bpm": { "type": "string", "maxLength": 20 },
+        "statusGuitarra": { "type": "string", "maxLength": 40 },
+        "statusViolao": { "type": "string", "maxLength": 40 },
+        "statusPiano": { "type": "string", "maxLength": 40 },
+        "statusBateria": { "type": "string", "maxLength": 40 },
+        "statusVoz": { "type": "string", "maxLength": 40 },
+        "statusBaixo": { "type": "string", "maxLength": 40 },
+        "linkCifraDrive": { "type": "string", "maxLength": 1000 },
+        "linkRef": { "type": "string", "maxLength": 1000 },
+        "notas": { "type": "string", "maxLength": 4000 },
+        "estilo": { "type": "string", "maxLength": 80 },
+        "listaRepertorio": { "type": "string", "maxLength": 100 },
+        "bpmAtual": { "type": "string", "maxLength": 20 },
+        "tomPratica": { "type": "string", "maxLength": 20 },
+        "capo": { "type": "string", "maxLength": 80 },
+        "linkCifraClub": { "type": "string", "maxLength": 1000 },
+        "linkSpotify": { "type": "string", "maxLength": 1000 },
+        "linkYtMusic": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "idMusica", "titulo"]
+    },
+    "AudioTake": {
+      "title": "Gravação da Linha do Tempo",
+      "description": "Metadados e análise vocal IA de uma gravação.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idAudio": { "type": "string", "maxLength": 80 },
+        "data": { "type": "string", "maxLength": 20 },
+        "titulo": { "type": "string", "maxLength": 200 },
+        "instrumentos": { "type": "string", "maxLength": 200 },
+        "tipoVinculo": { "type": "string", "maxLength": 60 },
+        "idReferencia": { "type": "string", "maxLength": 120 },
+        "driveFileId": { "type": "string", "maxLength": 200 },
+        "linkDrive": { "type": "string", "maxLength": 1000 },
+        "duracao": { "type": "string", "maxLength": 20 },
+        "reflexao": { "type": "string", "maxLength": 4000 },
+        "analiseIa": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "idAudio", "data", "titulo"]
+    },
+    "DesafioMensal": {
+      "title": "Desafio Mensal",
+      "description": "Meta musical mensal do aluno.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "idDesafio": { "type": "string", "maxLength": 80 },
+        "mesAno": { "type": "string", "maxLength": 20 },
+        "titulo": { "type": "string", "maxLength": 200 },
+        "descricao": { "type": "string", "maxLength": 2000 },
+        "instrumentos": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "maxLength": 40 },
+        "idAudioFinal": { "type": "string", "maxLength": 80 },
+        "aprendizados": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId", "idDesafio", "mesAno", "titulo"]
+    },
+    "Configuracao": {
+      "title": "Configurações do App",
+      "description": "Configurações de blocos de estudo e modelo Gemini.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "BLOCO_1_MIN": { "type": "string", "maxLength": 10 },
+        "BLOCO_2_MIN": { "type": "string", "maxLength": 10 },
+        "BLOCO_3_MIN": { "type": "string", "maxLength": 10 },
+        "GEMINI_MODEL": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId"]
+    },
+    "SegredoUsuario": {
+      "title": "Segredos do Proprietário",
+      "description": "Chave da API do Gemini gerenciada exclusivamente pelo back-end Cloud Run.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "geminiApiKey": { "type": "string", "maxLength": 256 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["ownerId"]
+    }
+  },
+  "firestore": {
+    "/plano_semanal/{docId}": { "schema": "PlanoDia", "description": "Plano semanal de estudos por dia" },
+    "/instrumentos/{docId}": { "schema": "Instrumento", "description": "Instrumentos ativos e equipamentos" },
+    "/biblioteca/{docId}": { "schema": "AulaBiblioteca", "description": "Aulas customizadas e progresso da biblioteca" },
+    "/diario/{docId}": { "schema": "SessaoPratica", "description": "Diário de sessões de prática" },
+    "/timbres/{docId}": { "schema": "Timbre", "description": "Caderno de timbres e presets" },
+    "/repertorio/{docId}": { "schema": "MusicaRepertorio", "description": "Repertório musical" },
+    "/audios/{docId}": { "schema": "AudioTake", "description": "Linha do tempo de gravações e análises vocais" },
+    "/desafios/{docId}": { "schema": "DesafioMensal", "description": "Desafios musicais mensais" },
+    "/configuracoes/{uid}": { "schema": "Configuracao", "description": "Configurações de blocos e modelo IA por usuário" },
+    "/segredos/{uid}": { "schema": "SegredoUsuario", "description": "Chave Gemini acessada apenas via back-end Admin SDK" }
+  }
+}

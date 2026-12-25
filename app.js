@@ -37,24 +37,10 @@ function decodificarExpiracaoToken(token) {
 }
 
 function temSessaoLocalValida() {
-  const token = obterTokenSessao();
-  if (!token) return false;
-
-  let expMs = 0;
-  try {
-    const expIso = localStorage.getItem(SESSION_EXPIRES_KEY);
-    if (expIso) expMs = Date.parse(expIso) || 0;
-  } catch (e) {}
-
-  if (!expMs) {
-    expMs = decodificarExpiracaoToken(token);
+  if (window.CoachFirebase && typeof window.CoachFirebase.obterUsuarioAtual === 'function') {
+    return Boolean(window.CoachFirebase.obterUsuarioAtual());
   }
-
-  if (expMs && Date.now() >= expMs) {
-    salvarTokenSessao('');
-    return false;
-  }
-  return true;
+  return false;
 }
 
 function uint8ArrayParaBase64(bytes) {
@@ -116,50 +102,18 @@ function erroEhSessaoInvalida(msg) {
 }
 
 async function chamarApi(action, payload) {
-  const cfg = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG) ? APP_CONFIG : {};
-  const apiUrl = String(cfg.API_URL || '').trim();
-  if (!apiUrl) {
-    throw new Error('Configure APP_CONFIG.API_URL em config.js.');
+  if (!window.CoachFirebase || typeof window.CoachFirebase.executarAcao !== 'function') {
+    throw new Error('Firebase ainda está inicializando. Tente novamente em instantes.');
   }
-
-  const token = action === 'login' ? '' : obterTokenSessao();
-  const body = {
-    action: action,
-    token: token,
-    payload: payload !== undefined ? payload : {}
-  };
-
-  let response;
   try {
-    response = await fetch(apiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain'
-      },
-      body: JSON.stringify(body)
-    });
-  } catch (networkErr) {
-    throw new Error('Falha de conexão com a API. Verifique sua internet.');
-  }
-
-  const rawText = await response.text();
-  let json;
-  try {
-    json = JSON.parse(rawText);
-  } catch (parseErr) {
-    throw new Error('Resposta inválida do servidor (' + response.status + ').');
-  }
-
-  if (!response.ok || !json || json.ok !== true) {
-    const errMsg = (json && json.error) ? json.error : ('Erro HTTP ' + response.status);
+    return await window.CoachFirebase.executarAcao(action, payload);
+  } catch (err) {
+    const errMsg = (err && err.message) ? err.message : String(err);
     if (action !== 'login' && erroEhSessaoInvalida(errMsg)) {
-      salvarTokenSessao('');
       exibirTelaLogin(errMsg);
     }
     throw new Error(errMsg);
   }
-
-  return json.data;
 }
 
 function registrarServiceWorker() {
@@ -185,12 +139,20 @@ function definirFeedbackAuth(statusTxt, erroTxt) {
   }
 }
 
+function exibirLinkAbrirNoNavegador() {
+  const link = document.getElementById('authOpenBrowserLink');
+  if (!link) return;
+  const standaloneUrl = new URL(window.location.href);
+  if (standaloneUrl.hostname === '127.0.0.1') standaloneUrl.hostname = 'localhost';
+  link.href = standaloneUrl.toString();
+  link.style.display = 'inline-flex';
+}
+
 function exibirTelaLogin(mensagemErro) {
   document.body.classList.add('app-locked');
   const overlay = document.getElementById('authOverlay');
   const modeGoogle = document.getElementById('authModeGoogle');
   const modeBio = document.getElementById('authModeBiometric');
-  const hintEl = document.getElementById('authConfigHint');
   const loading = document.getElementById('loadingScreen');
   if (loading) loading.style.display = 'none';
   if (!overlay) return;
@@ -200,16 +162,8 @@ function exibirTelaLogin(mensagemErro) {
   if (modeBio) modeBio.style.display = 'none';
   definirFeedbackAuth('', mensagemErro || '');
 
-  const cfg = (typeof APP_CONFIG !== 'undefined' && APP_CONFIG) ? APP_CONFIG : {};
-  const apiOk = Boolean(String(cfg.API_URL || '').trim());
-  const clientId = String(cfg.GOOGLE_CLIENT_ID || '').trim();
-
-  if (hintEl) {
-    hintEl.style.display = (!apiOk || !clientId) ? 'block' : 'none';
-  }
-
-  if (clientId) {
-    inicializarBotaoGoogle(clientId, 0);
+  if (window.self !== window.top) {
+    exibirLinkAbrirNoNavegador();
   }
 }
 
@@ -227,7 +181,6 @@ function exibirTelaBloqueioBiometrico() {
   if (modeBio) modeBio.style.display = 'block';
   definirFeedbackAuth('', '');
 
-  // Tenta disparar a leitura biométrica automaticamente ao abrir
   setTimeout(function() {
     desbloquearComBiometria(true);
   }, 150);
@@ -247,53 +200,35 @@ function ocultarTelaLogin() {
   ocultarTelaBloqueio();
 }
 
-function inicializarBotaoGoogle(clientId, tentativa) {
-  const container = document.getElementById('googleSignInBtn');
-  if (!container) return;
+async function entrarComGoogleApp() {
+  const btn = document.getElementById('btnEntrarGoogle');
+  if (!window.CoachFirebase) {
+    definirFeedbackAuth('', 'Aguarde um instante enquanto o Firebase termina de carregar.');
+    return;
+  }
 
-  if (typeof google === 'undefined' || !google.accounts || !google.accounts.id) {
-    if (tentativa < 30) {
-      setTimeout(function() { inicializarBotaoGoogle(clientId, tentativa + 1); }, 200);
+  definirFeedbackAuth('Abrindo login Google...', '');
+  if (btn) btn.disabled = true;
+
+  try {
+    await window.CoachFirebase.entrarComGoogle();
+    definirFeedbackAuth('', '');
+    ocultarTelaBloqueio();
+    carregarDadosAplicativo();
+  } catch (err) {
+    const code = err && err.code ? String(err.code) : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/unauthorized-domain'
+    ) {
+      exibirLinkAbrirNoNavegador();
     }
-    return;
+    definirFeedbackAuth('', (err && err.message) ? err.message : 'Falha ao autenticar com o Google.');
+  } finally {
+    if (btn) btn.disabled = false;
   }
-
-  if (!GIS_INICIALIZADO) {
-    google.accounts.id.initialize({
-      client_id: clientId,
-      callback: processarLoginGoogle
-    });
-    GIS_INICIALIZADO = true;
-  }
-
-  container.innerHTML = '';
-  google.accounts.id.renderButton(container, {
-    theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'outline' : 'filled_black',
-    size: 'large',
-    shape: 'pill',
-    text: 'signin_with',
-    width: 280
-  });
-}
-
-function processarLoginGoogle(response) {
-  definirFeedbackAuth('', '');
-  if (!response || !response.credential) {
-    definirFeedbackAuth('', 'Credencial do Google não recebida.');
-    return;
-  }
-
-  definirFeedbackAuth('Validando acesso...', '');
-  chamarApi('login', { idToken: response.credential })
-    .then(function(data) {
-      salvarTokenSessao(data.token, data.expiresAt);
-      definirFeedbackAuth('', '');
-      ocultarTelaBloqueio();
-      carregarDadosAplicativo();
-    })
-    .catch(function(err) {
-      definirFeedbackAuth('', err && err.message ? err.message : 'Falha ao autenticar.');
-    });
 }
 
 async function desbloquearComBiometria(automatico) {
@@ -464,15 +399,8 @@ async function atualizarSecaoSegurancaUI() {
   }
 
   if (info) {
-    let expTxt = '';
-    try {
-      const expIso = localStorage.getItem(SESSION_EXPIRES_KEY);
-      const expMs = expIso ? Date.parse(expIso) : decodificarExpiracaoToken(obterTokenSessao());
-      if (expMs) {
-        expTxt = 'Sessão válida até ' + new Date(expMs).toLocaleDateString('pt-BR') + '.';
-      }
-    } catch (e) {}
-    info.textContent = expTxt;
+    const u = (window.CoachFirebase && window.CoachFirebase.obterUsuarioAtual) ? window.CoachFirebase.obterUsuarioAtual() : null;
+    info.textContent = u ? ('Conectado como ' + u.email + ' via Firebase Auth (Firestore Cloud).') : '';
   }
 }
 
@@ -481,11 +409,9 @@ function limparEstadoLocalAoSair() {
   try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
   APP_STATE = null;
   document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
-  try {
-    if (typeof google !== 'undefined' && google.accounts && google.accounts.id) {
-      google.accounts.id.disableAutoSelect();
-    }
-  } catch (e) {}
+  if (window.CoachFirebase && typeof window.CoachFirebase.sair === 'function') {
+    window.CoachFirebase.sair().catch(function() {});
+  }
   if (typeof TUNER_ATIVO !== 'undefined' && TUNER_ATIVO) pararAfinadorVocal();
   if (typeof METRO_RODANDO !== 'undefined' && METRO_RODANDO) pararMetronomo();
   if (typeof VOC_RODANDO !== 'undefined' && VOC_RODANDO) pararVocalize();
@@ -935,24 +861,42 @@ function fecharMenuMobile() {
 }
 
 // ==================== INIT & CACHE ====================
+let AUTH_INICIALIZADO_APP = false;
+
 function iniciarApp() {
   aplicarEstadoTemaUI();
   restaurarEstadoSidebar();
   aplicarPreferenciasModulos();
   registrarServiceWorker();
 
-  if (!temSessaoLocalValida()) {
-    exibirTelaLogin('');
-    return;
-  }
+  const conectarAuth = function() {
+    if (AUTH_INICIALIZADO_APP || !window.CoachFirebase) return;
+    AUTH_INICIALIZADO_APP = true;
+    let primeiroLoadFeito = false;
 
-  if (biometriaAtivadaNoAparelho()) {
-    exibirTelaBloqueioBiometrico();
-    return;
-  }
+    window.CoachFirebase.iniciarAuthListener(
+      function() {
+        if (primeiroLoadFeito) return;
+        primeiroLoadFeito = true;
+        if (biometriaAtivadaNoAparelho()) {
+          exibirTelaBloqueioBiometrico();
+          return;
+        }
+        ocultarTelaBloqueio();
+        carregarDadosAplicativo();
+      },
+      function(msgErro) {
+        primeiroLoadFeito = false;
+        exibirTelaLogin(msgErro || '');
+      }
+    );
+  };
 
-  ocultarTelaBloqueio();
-  carregarDadosAplicativo();
+  if (window.CoachFirebase) {
+    conectarAuth();
+  } else {
+    window.addEventListener('coach-firebase-ready', conectarAuth, { once: true });
+  }
 }
 
 function carregarDadosAplicativo() {

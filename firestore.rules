@@ -1,0 +1,302 @@
+rules_version = '2';
+
+// Assumed Data Model (Single-Owner Personal Music Practice App):
+// - plano_semanal/{docId}: ownerId (string <= 128, immutable), dia (string <= 30), principal/secundario/tipo (string <= 60), setup (string <= 500), foco1/foco2/foco3 (string <= 300), ordem (number), updatedAt (number)
+// - instrumentos/{docId}: ownerId (string <= 128, immutable), nome (string <= 60), ativo (string <= 10), equipamento (string <= 300), cor (string <= 20), ordem (number), updatedAt (number)
+// - biblioteca/{docId}: ownerId (string <= 128, immutable), idAula (string <= 80), instrumento/categoria/tipoSvg (string <= 60), nivel/origem (string <= 40), ordem/bpm/dataConclusao (string <= 20), titulo (string <= 200), resumo (string <= 500), conteudo (string <= 8000), dadosSvg (string <= 4000), obrigatorio/concluido (string <= 10), linkDrive (string <= 1000), excluida (bool), updatedAt (number)
+// - diario/{docId}: ownerId (string <= 128, immutable), idSessao/idAulaRef (string <= 80), data/bpm (string <= 20), instrumento/tipoRegistro (string <= 60), minutos (number >= 0 <= 1440), sensacao (string <= 40), musicaOuApp (string <= 300), anotacoes (string <= 4000), createdAt (number, immutable), updatedAt (number)
+// - timbres/{docId}: ownerId (string <= 128, immutable), idTimbre (string <= 80), nome/equipamento/microfone (string <= 150), instrumento (string <= 60), patch (string <= 100), cadeia (string <= 500), ajustes (string <= 4000), estilo (string <= 80), observacoes (string <= 2000), favorito (string <= 10), createdAt (number, immutable), updatedAt (number)
+// - repertorio/{docId}: ownerId (string <= 128, immutable), idMusica (string <= 80), titulo (string <= 200), artista (string <= 150), tonalidade/bpm/bpmAtual/tomPratica (string <= 20), status* (string <= 40), link* (string <= 1000), notas (string <= 4000), estilo/capo (string <= 80), listaRepertorio (string <= 100), createdAt (number, immutable), updatedAt (number)
+// - audios/{docId}: ownerId (string <= 128, immutable), idAudio (string <= 80), data/duracao (string <= 20), titulo (string <= 200), instrumentos/driveFileId (string <= 200), tipoVinculo (string <= 60), idReferencia (string <= 120), linkDrive (string <= 1000), reflexao (string <= 4000), analiseIa (string <= 8000), createdAt (number, immutable), updatedAt (number)
+// - desafios/{docId}: ownerId (string <= 128, immutable), idDesafio/idAudioFinal (string <= 80), mesAno (string <= 20), titulo/instrumentos (string <= 200), descricao (string <= 2000), status (string <= 40), aprendizados (string <= 4000), createdAt (number, immutable), updatedAt (number)
+// - configuracoes/{uid}: ownerId (string <= 128, immutable), BLOCO_1_MIN/BLOCO_2_MIN/BLOCO_3_MIN (string <= 10), GEMINI_MODEL (string <= 80), updatedAt (number)
+// - segredos/{uid}: Server-only (Admin SDK). All client reads/writes denied.
+//
+// Access Matrix:
+// - All user collections -> get/list/create/update/delete ONLY for verified owner (jsena89@gmail.com) whose request.auth.uid == ownerId.
+// - segredos/{uid} -> denied to all clients (Admin SDK only).
+// - All other paths -> denied by default.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthorizedOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'jsena89@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isResourceOwner() {
+      return isAuthorizedOwner() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function isIncomingOwner() {
+      return isAuthorizedOwner() && request.resource.data.ownerId == request.auth.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNum(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isValidPlanoDia(data) {
+      return data.keys().hasAll(['ownerId', 'dia', 'ordem'])
+        && data.keys().hasOnly(['ownerId', 'dia', 'principal', 'secundario', 'tipo', 'setup', 'foco1', 'foco2', 'foco3', 'ordem', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.dia, 30)
+        && data.ordem is number && data.ordem >= 1 && data.ordem <= 20
+        && isOptStr(data, 'principal', 60)
+        && isOptStr(data, 'secundario', 60)
+        && isOptStr(data, 'tipo', 60)
+        && isOptStr(data, 'setup', 500)
+        && isOptStr(data, 'foco1', 300)
+        && isOptStr(data, 'foco2', 300)
+        && isOptStr(data, 'foco3', 300)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidInstrumento(data) {
+      return data.keys().hasAll(['ownerId', 'nome', 'ativo', 'ordem'])
+        && data.keys().hasOnly(['ownerId', 'nome', 'ativo', 'equipamento', 'cor', 'ordem', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.nome, 60) && data.nome.size() >= 1
+        && (data.ativo == 'Sim' || data.ativo == 'Não')
+        && data.ordem is number && data.ordem >= 1 && data.ordem <= 50
+        && isOptStr(data, 'equipamento', 300)
+        && isOptStr(data, 'cor', 20)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidAula(data) {
+      return data.keys().hasAll(['ownerId', 'idAula'])
+        && data.keys().hasOnly(['ownerId', 'idAula', 'instrumento', 'nivel', 'ordem', 'categoria', 'titulo', 'resumo', 'conteudo', 'tipoSvg', 'dadosSvg', 'obrigatorio', 'concluido', 'dataConclusao', 'origem', 'linkDrive', 'bpm', 'excluida', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idAula, 80) && data.idAula.size() >= 1
+        && isOptStr(data, 'instrumento', 60)
+        && isOptStr(data, 'nivel', 40)
+        && isOptStr(data, 'ordem', 20)
+        && isOptStr(data, 'categoria', 60)
+        && isOptStr(data, 'titulo', 200)
+        && isOptStr(data, 'resumo', 500)
+        && isOptStr(data, 'conteudo', 8000)
+        && isOptStr(data, 'tipoSvg', 60)
+        && isOptStr(data, 'dadosSvg', 4000)
+        && isOptStr(data, 'obrigatorio', 10)
+        && isOptStr(data, 'concluido', 10)
+        && isOptStr(data, 'dataConclusao', 20)
+        && isOptStr(data, 'origem', 40)
+        && isOptStr(data, 'linkDrive', 1000)
+        && isOptStr(data, 'bpm', 20)
+        && isOptBool(data, 'excluida')
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidSessaoPratica(data) {
+      return data.keys().hasAll(['ownerId', 'idSessao', 'data', 'instrumento', 'minutos', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'idSessao', 'data', 'instrumento', 'minutos', 'tipoRegistro', 'sensacao', 'idAulaRef', 'musicaOuApp', 'bpm', 'anotacoes', 'createdAt', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idSessao, 80) && data.idSessao.size() >= 1
+        && isStr(data.data, 20)
+        && isStr(data.instrumento, 60)
+        && data.minutos is number && data.minutos >= 0 && data.minutos <= 1440
+        && data.createdAt is number
+        && isOptStr(data, 'tipoRegistro', 60)
+        && isOptStr(data, 'sensacao', 40)
+        && isOptStr(data, 'idAulaRef', 80)
+        && isOptStr(data, 'musicaOuApp', 300)
+        && isOptStr(data, 'bpm', 20)
+        && isOptStr(data, 'anotacoes', 4000)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidTimbre(data) {
+      return data.keys().hasAll(['ownerId', 'idTimbre', 'nome', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'idTimbre', 'nome', 'instrumento', 'equipamento', 'patch', 'cadeia', 'ajustes', 'microfone', 'estilo', 'observacoes', 'favorito', 'createdAt', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idTimbre, 80) && data.idTimbre.size() >= 1
+        && isStr(data.nome, 150)
+        && data.createdAt is number
+        && isOptStr(data, 'instrumento', 60)
+        && isOptStr(data, 'equipamento', 150)
+        && isOptStr(data, 'patch', 100)
+        && isOptStr(data, 'cadeia', 500)
+        && isOptStr(data, 'ajustes', 4000)
+        && isOptStr(data, 'microfone', 150)
+        && isOptStr(data, 'estilo', 80)
+        && isOptStr(data, 'observacoes', 2000)
+        && isOptStr(data, 'favorito', 10)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidMusica(data) {
+      return data.keys().hasAll(['ownerId', 'idMusica', 'titulo', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'idMusica', 'titulo', 'artista', 'tonalidade', 'bpm', 'statusGuitarra', 'statusViolao', 'statusPiano', 'statusBateria', 'statusVoz', 'statusBaixo', 'linkCifraDrive', 'linkRef', 'notas', 'estilo', 'listaRepertorio', 'bpmAtual', 'tomPratica', 'capo', 'linkCifraClub', 'linkSpotify', 'linkYtMusic', 'createdAt', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idMusica, 80) && data.idMusica.size() >= 1
+        && isStr(data.titulo, 200)
+        && data.createdAt is number
+        && isOptStr(data, 'artista', 150)
+        && isOptStr(data, 'tonalidade', 20)
+        && isOptStr(data, 'bpm', 20)
+        && isOptStr(data, 'statusGuitarra', 40)
+        && isOptStr(data, 'statusViolao', 40)
+        && isOptStr(data, 'statusPiano', 40)
+        && isOptStr(data, 'statusBateria', 40)
+        && isOptStr(data, 'statusVoz', 40)
+        && isOptStr(data, 'statusBaixo', 40)
+        && isOptStr(data, 'linkCifraDrive', 1000)
+        && isOptStr(data, 'linkRef', 1000)
+        && isOptStr(data, 'notas', 4000)
+        && isOptStr(data, 'estilo', 80)
+        && isOptStr(data, 'listaRepertorio', 100)
+        && isOptStr(data, 'bpmAtual', 20)
+        && isOptStr(data, 'tomPratica', 20)
+        && isOptStr(data, 'capo', 80)
+        && isOptStr(data, 'linkCifraClub', 1000)
+        && isOptStr(data, 'linkSpotify', 1000)
+        && isOptStr(data, 'linkYtMusic', 1000)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidAudio(data) {
+      return data.keys().hasAll(['ownerId', 'idAudio', 'data', 'titulo', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'idAudio', 'data', 'titulo', 'instrumentos', 'tipoVinculo', 'idReferencia', 'driveFileId', 'linkDrive', 'duracao', 'reflexao', 'analiseIa', 'createdAt', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idAudio, 80) && data.idAudio.size() >= 1
+        && isStr(data.data, 20)
+        && isStr(data.titulo, 200)
+        && data.createdAt is number
+        && isOptStr(data, 'instrumentos', 200)
+        && isOptStr(data, 'tipoVinculo', 60)
+        && isOptStr(data, 'idReferencia', 120)
+        && isOptStr(data, 'driveFileId', 200)
+        && isOptStr(data, 'linkDrive', 1000)
+        && isOptStr(data, 'duracao', 20)
+        && isOptStr(data, 'reflexao', 4000)
+        && isOptStr(data, 'analiseIa', 8000)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidDesafio(data) {
+      return data.keys().hasAll(['ownerId', 'idDesafio', 'mesAno', 'titulo', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'idDesafio', 'mesAno', 'titulo', 'descricao', 'instrumentos', 'status', 'idAudioFinal', 'aprendizados', 'createdAt', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idDesafio, 80) && data.idDesafio.size() >= 1
+        && isStr(data.mesAno, 20)
+        && isStr(data.titulo, 200)
+        && data.createdAt is number
+        && isOptStr(data, 'descricao', 2000)
+        && isOptStr(data, 'instrumentos', 200)
+        && isOptStr(data, 'status', 40)
+        && isOptStr(data, 'idAudioFinal', 80)
+        && isOptStr(data, 'aprendizados', 4000)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    function isValidConfig(data) {
+      return data.keys().hasAll(['ownerId'])
+        && data.keys().hasOnly(['ownerId', 'BLOCO_1_MIN', 'BLOCO_2_MIN', 'BLOCO_3_MIN', 'GEMINI_MODEL', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isOptStr(data, 'BLOCO_1_MIN', 10)
+        && isOptStr(data, 'BLOCO_2_MIN', 10)
+        && isOptStr(data, 'BLOCO_3_MIN', 10)
+        && isOptStr(data, 'GEMINI_MODEL', 80)
+        && isOptNum(data, 'updatedAt');
+    }
+
+    match /plano_semanal/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidPlanoDia(request.resource.data);
+      allow update: if isResourceOwner() && isValidPlanoDia(request.resource.data) && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /instrumentos/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidInstrumento(request.resource.data);
+      allow update: if isResourceOwner() && isValidInstrumento(request.resource.data) && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /biblioteca/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidAula(request.resource.data);
+      allow update: if isResourceOwner() && isValidAula(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idAula']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /diario/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidSessaoPratica(request.resource.data);
+      allow update: if isResourceOwner() && isValidSessaoPratica(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idSessao', 'createdAt']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /timbres/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidTimbre(request.resource.data);
+      allow update: if isResourceOwner() && isValidTimbre(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idTimbre', 'createdAt']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /repertorio/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidMusica(request.resource.data);
+      allow update: if isResourceOwner() && isValidMusica(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idMusica', 'createdAt']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /audios/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidAudio(request.resource.data);
+      allow update: if isResourceOwner() && isValidAudio(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idAudio', 'createdAt']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /desafios/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidDesafio(request.resource.data);
+      allow update: if isResourceOwner() && isValidDesafio(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idDesafio', 'createdAt']);
+      allow delete: if isResourceOwner();
+    }
+
+    match /configuracoes/{uid} {
+      allow get: if isAuthorizedOwner() && uid == request.auth.uid;
+      allow list: if false;
+      allow create: if isAuthorizedOwner() && uid == request.auth.uid && isIncomingOwner() && isValidConfig(request.resource.data);
+      allow update: if isAuthorizedOwner() && uid == request.auth.uid && isResourceOwner() && isValidConfig(request.resource.data) && areImmutableFieldsUnchanged(['ownerId']);
+      allow delete: if isAuthorizedOwner() && uid == request.auth.uid && isResourceOwner();
+    }
+
+    match /segredos/{uid} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
