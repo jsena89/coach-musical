@@ -255,9 +255,24 @@
               <label>máx <input type="number" id="metroRampMax" min="50" max="220" value="160"></label>
             </div>
 
+            <div class="field" style="margin:8px 0 6px;">
+              <label for="metroRudimento">Rudimento de Bateria (baquetagem visual)</label>
+              <select id="metroRudimento" onchange="alterarRudimento()">
+                <option value="">Desativado</option>
+                <option value="single">Single Stroke — R L R L</option>
+                <option value="double">Double Stroke — R R L L</option>
+                <option value="paradiddle">Paradiddle — R L R R L R L L</option>
+                <option value="paradiddle_inv">Paradiddle Inverso — R L L R L R R L</option>
+                <option value="triplet_rll">Tercina — R L L</option>
+                <option value="triplet_rrl">Tercina — R R L</option>
+              </select>
+            </div>
+            <div class="rudiment-strip" id="metroRudimentStrip" style="display:none;"></div>
+
             <div class="btn-row">
               <button class="btn btn-primary" id="btnMetroToggle" onclick="alternarMetronomo()">Tocar</button>
             </div>
+            <div class="metro-kbd-hint">Teclado: Espaço (Play/Stop) • T (Tap) • +/- (BPM)</div>
           </div>
         </div>
 
@@ -609,12 +624,12 @@
 
     <!-- ==================== VIEW FERRAMENTAS ==================== -->
     <section id="view-ferramentas" class="view">
-      <div class="subnav-scroll">
-        <button class="seg-btn active" onclick="abrirSubFerramenta('sub-improviso', this)">Improviso</button>
-        <button class="seg-btn" onclick="abrirSubFerramenta('sub-voz', this)">Voz</button>
-        <button class="seg-btn" onclick="abrirSubFerramenta('sub-quiz', this)">Quiz Teoria</button>
-        <button class="seg-btn" onclick="abrirSubFerramenta('sub-timbres', this)">Timbres</button>
-        <button class="seg-btn" onclick="abrirSubFerramenta('sub-coach', this)">Coach IA</button>
+      <div class="subnav-scroll" id="ferramentasSubnav">
+        <button class="seg-btn active" data-module="improviso" data-sub="sub-improviso" onclick="abrirSubFerramenta('sub-improviso', this)">Improviso</button>
+        <button class="seg-btn" data-module="voz" data-sub="sub-voz" onclick="abrirSubFerramenta('sub-voz', this)">Voz</button>
+        <button class="seg-btn" data-module="quiz" data-sub="sub-quiz" onclick="abrirSubFerramenta('sub-quiz', this)">Quiz Teoria</button>
+        <button class="seg-btn" data-module="timbres" data-sub="sub-timbres" onclick="abrirSubFerramenta('sub-timbres', this)">Timbres</button>
+        <button class="seg-btn" data-module="coach" data-sub="sub-coach" onclick="abrirSubFerramenta('sub-coach', this)">Coach IA</button>
       </div>
 
       <!-- SUB: IMPROVISO -->
@@ -1251,6 +1266,33 @@
           <button class="btn btn-primary" id="btnSalvarInstrumentos" onclick="salvarInstrumentosGestao()" style="width:100%;margin-top:8px;">Salvar lista de instrumentos</button>
         </div>
 
+        <div class="card" id="cardModulosVisiveis">
+          <div class="label">Módulos Visíveis na Interface</div>
+          <p style="margin-bottom:12px;">Oculte ferramentas que você usa pouco para manter o painel limpo no iMac e no iPad. Nenhum dado é apagado.</p>
+          <div class="mod-toggle-list">
+            <label class="toggle-row">
+              <span>Caderno de Timbres (knobs SVG)</span>
+              <input type="checkbox" id="modVisTimbres" checked onchange="salvarPreferenciasModulos()">
+            </label>
+            <label class="toggle-row">
+              <span>Gerador de Improviso</span>
+              <input type="checkbox" id="modVisImproviso" checked onchange="salvarPreferenciasModulos()">
+            </label>
+            <label class="toggle-row">
+              <span>Quiz de Teoria e Percepção</span>
+              <input type="checkbox" id="modVisQuiz" checked onchange="salvarPreferenciasModulos()">
+            </label>
+            <label class="toggle-row">
+              <span>Voz (Vocalizes e Afinador Vocal)</span>
+              <input type="checkbox" id="modVisVoz" checked onchange="salvarPreferenciasModulos()">
+            </label>
+            <label class="toggle-row">
+              <span>Linha do Tempo de Áudios (Evolução)</span>
+              <input type="checkbox" id="modVisAudios" checked onchange="salvarPreferenciasModulos()">
+            </label>
+          </div>
+        </div>
+
         <div class="card" id="cardSegurancaGestao">
           <div class="row-between" style="margin-bottom:10px;">
             <div class="label" style="margin:0;">Segurança</div>
@@ -1292,6 +1334,7 @@
       </div>
       <div class="stage-top-right">
         <button type="button" class="btn btn-sm btn-primary" id="stageMetroBtn" onclick="alternarMetronomoEnsaio()">▶ Metrônomo</button>
+        <button type="button" class="btn btn-sm" id="stageLogBtn" onclick="registrarEnsaioNoDiario()">✓ Registrar no Diário</button>
         <button type="button" class="btn btn-sm btn-danger" onclick="fecharModoEnsaio()">✕ Sair</button>
       </div>
     </header>

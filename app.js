@@ -938,6 +938,7 @@ function fecharMenuMobile() {
 function iniciarApp() {
   aplicarEstadoTemaUI();
   restaurarEstadoSidebar();
+  aplicarPreferenciasModulos();
   registrarServiceWorker();
 
   if (!temSessaoLocalValida()) {
@@ -1485,11 +1486,54 @@ function tocarSomFimBloco() {
   } catch (e) {}
 }
 
-// ==================== PRECISION LOOKAHEAD METRONOME + GAP CLICK + SUBDIV + RAMP ====================
+// ==================== PRECISION LOOKAHEAD METRONOME + GAP CLICK + SUBDIV + RAMP + RUDIMENTS ====================
 let METRO_SUBDIV = 1;
 let METRO_TAP_TIMES = [];
 let METRO_RAMP_ATIVO = false;
 let METRO_STEP_COUNT = 0;
+let METRO_RUDIMENTO = '';
+
+const RUDIMENTOS_BATERIA = {
+  single: ['R', 'L', 'R', 'L'],
+  double: ['R', 'R', 'L', 'L'],
+  paradiddle: ['R', 'L', 'R', 'R', 'L', 'R', 'L', 'L'],
+  paradiddle_inv: ['R', 'L', 'L', 'R', 'L', 'R', 'R', 'L'],
+  triplet_rll: ['R', 'L', 'L'],
+  triplet_rrl: ['R', 'R', 'L']
+};
+
+function renderizarRudimento() {
+  const strip = document.getElementById('metroRudimentStrip');
+  if (!strip) return;
+  const padrao = RUDIMENTOS_BATERIA[METRO_RUDIMENTO];
+  if (!padrao) {
+    strip.style.display = 'none';
+    strip.innerHTML = '';
+    return;
+  }
+  strip.style.display = 'flex';
+  strip.innerHTML = padrao.map(function(hand, idx) {
+    return '<span class="rud-step ' + (hand === 'R' ? 'hand-r' : 'hand-l') + '" data-rud-idx="' + idx + '">' + hand + '</span>';
+  }).join('');
+}
+
+function alterarRudimento() {
+  const sel = document.getElementById('metroRudimento');
+  METRO_RUDIMENTO = sel ? sel.value : '';
+  METRO_STEP_COUNT = 0;
+  if (METRO_RUDIMENTO === 'triplet_rll' || METRO_RUDIMENTO === 'triplet_rrl') {
+    const subSel = document.getElementById('metroSubdiv');
+    if (subSel) subSel.value = '3';
+    METRO_SUBDIV = 3;
+  } else if (METRO_RUDIMENTO) {
+    const subSel = document.getElementById('metroSubdiv');
+    if (subSel && METRO_SUBDIV === 1) {
+      subSel.value = '2';
+      METRO_SUBDIV = 2;
+    }
+  }
+  renderizarRudimento();
+}
 
 function renderizarBolinhasCompasso() {
   let html = '';
@@ -1578,8 +1622,9 @@ function agendarBatidasMetronomo() {
   if (!METRO_RODANDO || !AUDIO_CTX) return;
   while (METRO_NEXT_NOTE_TIME < AUDIO_CTX.currentTime + 0.1) {
     const subdiv = METRO_SUBDIV || 1;
-    const subIdx = METRO_STEP_COUNT % subdiv;
-    const beatTotal = Math.floor(METRO_STEP_COUNT / subdiv);
+    const stepAtual = METRO_STEP_COUNT;
+    const subIdx = stepAtual % subdiv;
+    const beatTotal = Math.floor(stepAtual / subdiv);
     const beatIdx = beatTotal % METRO_COMPASSO;
     const barTotal = Math.floor(beatTotal / METRO_COMPASSO);
     const barIdx = barTotal % 4;
@@ -1620,8 +1665,8 @@ function agendarBatidasMetronomo() {
       osc.stop(tempoAgendado + (ehCabeca ? 0.045 : 0.028));
     }
 
+    const atrasoVisual = Math.max(0, (tempoAgendado - AUDIO_CTX.currentTime) * 1000);
     if (ehCabeca) {
-      const atrasoVisual = Math.max(0, (tempoAgendado - AUDIO_CTX.currentTime) * 1000);
       setTimeout(function() {
         if (!METRO_RODANDO) return;
         document.querySelectorAll('.beat-dot').forEach(function(d, idx) {
@@ -1630,6 +1675,17 @@ function agendarBatidasMetronomo() {
         });
       }, atrasoVisual);
       METRO_BEAT_COUNT++;
+    }
+
+    const padraoRud = RUDIMENTOS_BATERIA[METRO_RUDIMENTO];
+    if (padraoRud && padraoRud.length) {
+      const rudIdx = stepAtual % padraoRud.length;
+      setTimeout(function() {
+        if (!METRO_RODANDO) return;
+        document.querySelectorAll('#metroRudimentStrip .rud-step').forEach(function(el, idx) {
+          el.classList.toggle('active', idx === rudIdx);
+        });
+      }, atrasoVisual);
     }
 
     METRO_NEXT_NOTE_TIME += (60.0 / METRO_BPM) / subdiv;
@@ -1647,9 +1703,33 @@ function pararMetronomo() {
     d.classList.remove('active');
     d.classList.remove('muted-bar');
   });
+  document.querySelectorAll('#metroRudimentStrip .rud-step').forEach(function(el) {
+    el.classList.remove('active');
+  });
   atualizarWakeLock();
   atualizarBotaoMetroImproviso();
 }
+
+document.addEventListener('keydown', function(ev) {
+  if (document.body.classList.contains('app-locked') || STAGE_ATIVO) return;
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select' || (ev.target && ev.target.isContentEditable)) return;
+  if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+
+  if (ev.key === ' ') {
+    ev.preventDefault();
+    alternarMetronomo();
+  } else if (ev.key === 't' || ev.key === 'T') {
+    ev.preventDefault();
+    registrarTapTempo();
+  } else if (ev.key === '+' || ev.key === '=') {
+    ev.preventDefault();
+    ajustarBpm(5);
+  } else if (ev.key === '-') {
+    ev.preventDefault();
+    ajustarBpm(-5);
+  }
+});
 
 // ==================== DIARIO (FULL CRUD) ====================
 function selecionarSensacao(botao) {
@@ -3086,6 +3166,8 @@ let REPERTORIO_FILTRADO_ATUAL = [];
 let STAGE_ATIVO = false;
 let STAGE_LISTA = [];
 let STAGE_IDX = 0;
+let STAGE_INICIO_MS = 0;
+let STAGE_MUSICAS_VISTAS = {};
 
 function abrirModoEnsaio() {
   const base = (REPERTORIO_FILTRADO_ATUAL && REPERTORIO_FILTRADO_ATUAL.length)
@@ -3100,6 +3182,8 @@ function abrirModoEnsaio() {
   STAGE_LISTA = base;
   STAGE_IDX = 0;
   STAGE_ATIVO = true;
+  STAGE_INICIO_MS = Date.now();
+  STAGE_MUSICAS_VISTAS = {};
   const overlay = document.getElementById('stageOverlay');
   if (overlay) overlay.style.display = 'flex';
   document.body.style.overflow = 'hidden';
@@ -3113,6 +3197,128 @@ function abrirModoEnsaio() {
 
   renderizarSlideEnsaio();
   atualizarWakeLock();
+}
+
+function registrarEnsaioNoDiario() {
+  if (!STAGE_ATIVO || !STAGE_LISTA.length) return;
+  const btn = document.getElementById('stageLogBtn');
+  const minutos = Math.max(5, Math.round((Date.now() - (STAGE_INICIO_MS || Date.now())) / 60000));
+  const titulos = Object.keys(STAGE_MUSICAS_VISTAS);
+  const resumoMusicas = titulos.length ? titulos.slice(0, 6).join(', ') : (STAGE_LISTA[STAGE_IDX]['Título'] || 'Repertório');
+  const instPadrao = (APP_STATE && APP_STATE.planoSemanal && APP_STATE.diaAtual)
+    ? ((APP_STATE.planoSemanal.find(function(p) { return p['Dia da Semana'] === APP_STATE.diaAtual; }) || {})['Instrumento Principal'] || 'Guitarra')
+    : 'Guitarra';
+
+  const payload = {
+    idSessao: '',
+    data: (APP_STATE && APP_STATE.dataIso) ? APP_STATE.dataIso : new Date().toISOString().slice(0, 10),
+    instrumento: instPadrao,
+    minutos: String(minutos),
+    tipoRegistro: 'Ensaio Repertório',
+    sensacao: 'Leve',
+    musicaOuApp: resumoMusicas,
+    bpm: String(Number(STAGE_LISTA[STAGE_IDX]['BPM Atual']) || Number(STAGE_LISTA[STAGE_IDX]['BPM']) || METRO_BPM || ''),
+    anotacoes: 'Registrado via Modo Ensaio (' + titulos.length + ' música(s) percorridas).'
+  };
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Salvando...'; }
+
+  const salvarOfflineFallback = function() {
+    const fila = lerFilaOfflineDiario();
+    fila.push(Object.assign({ _offlineId: 'OFF-' + Date.now() }, payload));
+    salvarFilaOfflineDiario(fila);
+    renderizarDiarioRecente();
+    if (btn) { btn.disabled = false; btn.textContent = '✓ Registrado (offline)'; }
+    mostrarToast('Ensaio salvo na fila offline (' + minutos + ' min)');
+  };
+
+  if (!navigator.onLine) {
+    salvarOfflineFallback();
+    return;
+  }
+
+  chamarApi('salvarPratica', payload)
+    .then(function(listaAtualizada) {
+      APP_STATE.diarioCompleto = listaAtualizada;
+      salvarCacheLocal();
+      renderizarDiarioRecente();
+      renderizarDashboardEvolucao();
+      if (btn) { btn.disabled = false; btn.textContent = '✓ Registrado!'; }
+      mostrarToast('Ensaio registrado no Diário (' + minutos + ' min)');
+    })
+    .catch(function(err) {
+      if (ehErroDeRede(err)) {
+        salvarOfflineFallback();
+        return;
+      }
+      if (btn) { btn.disabled = false; btn.textContent = '✓ Registrar no Diário'; }
+      mostrarToast('Erro ao registrar: ' + (err && err.message ? err.message : err));
+    });
+}
+
+// ==================== PREFERENCIAS DE MODULOS VISIVEIS ====================
+const MODULES_PREF_KEY = 'COACH_MUSICAL_VISIBLE_MODULES';
+
+function lerPreferenciasModulos() {
+  const padrao = { timbres: true, improviso: true, quiz: true, voz: true, audios: true };
+  try {
+    const raw = localStorage.getItem(MODULES_PREF_KEY);
+    if (!raw) return padrao;
+    return Object.assign(padrao, JSON.parse(raw));
+  } catch (e) {
+    return padrao;
+  }
+}
+
+function salvarPreferenciasModulos() {
+  const prefs = {
+    timbres: Boolean(document.getElementById('modVisTimbres') && document.getElementById('modVisTimbres').checked),
+    improviso: Boolean(document.getElementById('modVisImproviso') && document.getElementById('modVisImproviso').checked),
+    quiz: Boolean(document.getElementById('modVisQuiz') && document.getElementById('modVisQuiz').checked),
+    voz: Boolean(document.getElementById('modVisVoz') && document.getElementById('modVisVoz').checked),
+    audios: Boolean(document.getElementById('modVisAudios') && document.getElementById('modVisAudios').checked)
+  };
+  try { localStorage.setItem(MODULES_PREF_KEY, JSON.stringify(prefs)); } catch (e) {}
+  aplicarPreferenciasModulos();
+  mostrarToast('Preferências de visualização atualizadas');
+}
+
+function aplicarPreferenciasModulos() {
+  const prefs = lerPreferenciasModulos();
+  const mapIds = {
+    timbres: 'modVisTimbres',
+    improviso: 'modVisImproviso',
+    quiz: 'modVisQuiz',
+    voz: 'modVisVoz',
+    audios: 'modVisAudios'
+  };
+  Object.keys(mapIds).forEach(function(k) {
+    const cb = document.getElementById(mapIds[k]);
+    if (cb) cb.checked = prefs[k] !== false;
+  });
+
+  const subnav = document.getElementById('ferramentasSubnav');
+  if (subnav) {
+    const botoes = Array.from(subnav.querySelectorAll('button[data-module]'));
+    let ativoOculto = false;
+    botoes.forEach(function(b) {
+      const mod = b.getAttribute('data-module');
+      const visivel = mod === 'coach' ? true : (prefs[mod] !== false);
+      b.style.display = visivel ? '' : 'none';
+      if (!visivel && b.classList.contains('active')) ativoOculto = true;
+    });
+    if (ativoOculto) {
+      const primeiroVisivel = botoes.find(function(b) { return b.style.display !== 'none'; });
+      if (primeiroVisivel) {
+        abrirSubFerramenta(primeiroVisivel.getAttribute('data-sub'), primeiroVisivel);
+      }
+    }
+  }
+
+  const cardAudios = document.getElementById('cardEditorAudio');
+  if (cardAudios) {
+    cardAudios.style.display = prefs.audios !== false ? '' : 'none';
+  }
 }
 
 function fecharModoEnsaio() {
@@ -3170,6 +3376,7 @@ function alternarMetronomoEnsaio() {
 function renderizarSlideEnsaio() {
   const m = STAGE_LISTA[STAGE_IDX];
   if (!m) return;
+  if (m['Título']) STAGE_MUSICAS_VISTAS[m['Título']] = true;
 
   const total = STAGE_LISTA.length;
   const pct = total > 1 ? Math.round(((STAGE_IDX + 1) / total) * 100) : 100;
