@@ -68,7 +68,7 @@ async function verificarAuth(req, res, next) {
 }
 
 app.get('/api/health', function(_req, res) {
-  res.json({ ok: true, data: { service: 'Coach Musical Cloud Run', database: firebaseConfig.firestoreDatabaseId } });
+  res.json({ ok: true, data: { service: 'PalcoLab Cloud Run', database: firebaseConfig.firestoreDatabaseId } });
 });
 
 app.post('/api/gemini/status', verificarAuth, async function(req, res) {

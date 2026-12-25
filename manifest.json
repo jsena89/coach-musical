@@ -1,13 +1,13 @@
 {
-  "name": "Coach Musical",
-  "short_name": "Coach Musical",
-  "description": "Rotina de estudos musicais, repertório, metrônomo, vocalizes, afinador vocal, quiz e Coach IA.",
+  "name": "PalcoLab",
+  "short_name": "PalcoLab",
+  "description": "Estúdio de prática musical, repertório, modo ensaio, metrônomo com rudimentos, estudos e Coach IA.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b0b0e",
-  "theme_color": "#0b0b0e",
+  "background_color": "#09090c",
+  "theme_color": "#09090c",
   "lang": "pt-BR",
   "icons": [
     {

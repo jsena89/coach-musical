@@ -305,8 +305,8 @@ async function ativarBiometriaDispositivo() {
     const userId = new Uint8Array(16);
     crypto.getRandomValues(userId);
 
-    const emailUsuario = (APP_STATE && APP_STATE.email) ? APP_STATE.email : 'proprietario@coach-musical';
-    const rp = { name: 'Coach Musical' };
+    const emailUsuario = (APP_STATE && APP_STATE.email) ? APP_STATE.email : 'proprietario@palcolab';
+    const rp = { name: 'PalcoLab' };
     if (window.location.hostname) {
       rp.id = window.location.hostname;
     }
@@ -318,7 +318,7 @@ async function ativarBiometriaDispositivo() {
         user: {
           id: userId,
           name: emailUsuario,
-          displayName: 'Coach Musical'
+          displayName: 'PalcoLab'
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },

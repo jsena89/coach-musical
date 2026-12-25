@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <title>Coach Musical</title>
+  <title>PalcoLab</title>
   <script>
     (function() {
       try {
@@ -12,10 +12,10 @@
       } catch (e) {}
     })();
   </script>
-  <meta name="theme-color" content="#0b0b0e">
+  <meta name="theme-color" content="#09090c">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Coach Musical">
+  <meta name="apple-mobile-web-app-title" content="PalcoLab">
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -27,14 +27,10 @@
 <body class="app-locked">
   <div id="authOverlay" class="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="auth-card">
-      <div class="auth-brand" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M9 18V5l12-2v13"></path>
-          <circle cx="6" cy="18" r="3"></circle>
-          <circle cx="18" cy="16" r="3"></circle>
-        </svg>
+      <div class="auth-brand" aria-hidden="true" style="padding:0;overflow:hidden;background:#15151b;">
+        <img src="./icons/icon-192.png" alt="PalcoLab" style="width:100%;height:100%;object-fit:cover;display:block;">
       </div>
-      <h1 id="authTitle">Coach Musical</h1>
+      <h1 id="authTitle">PalcoLab</h1>
 
       <div id="authModeGoogle">
         <p>Acesso restrito. Entre com sua conta Google autorizada para sincronizar seus dados na nuvem.</p>
@@ -54,7 +50,7 @@
         <p>Sessão protegida. Use sua digital ou biometria para desbloquear o aplicativo.</p>
         <button type="button" class="btn btn-primary auth-bio-btn" id="btnUnlockBiometric" onclick="desbloquearComBiometria(false)">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"></path>
+            <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04.054-.09A13.916 13.916 0 0 0 8 11a4 4 0 1 1 8 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0 0 15.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 0 0 8 4.07M3 15.364c.645-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4"></path>
           </svg>
           <span>Desbloquear com digital</span>
         </button>
@@ -72,14 +68,10 @@
   <aside class="sidebar" id="appSidebar" aria-label="Menu lateral">
     <div class="sidebar-head">
       <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#09090b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 18V5l12-2v13"></path>
-            <circle cx="6" cy="18" r="3"></circle>
-            <circle cx="18" cy="16" r="3"></circle>
-          </svg>
+        <span class="brand-icon" aria-hidden="true" style="padding:0;overflow:hidden;background:#15151b;">
+          <img src="./icons/icon-192.png" alt="PalcoLab" style="width:100%;height:100%;object-fit:cover;display:block;">
         </span>
-        <span class="brand-text">Coach Musical</span>
+        <span class="brand-text">PalcoLab</span>
       </div>
       <button type="button" class="sidebar-collapse-btn" id="btnCollapseSidebar" onclick="alternarSidebarDesktop()" title="Recolher ou expandir menu">
         <svg id="sidebarCollapseIcon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
