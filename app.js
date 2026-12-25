@@ -3020,7 +3020,7 @@ function renderizarRepertorio() {
           '<div class="transpose-box">' +
             '<div class="transpose-top">' +
               '<span style="font-size:12.5px;color:var(--muted);">Tonalidade ainda não definida</span>' +
-              '<select class="inline-select" style="min-width:170px;" data-id="' + esc(id) + '" onchange="definirTomRapidoMusica(this)">' + optsQuickTom + '</select>' +
+              '<select class="inline-select" style="max-width:100%;" data-id="' + esc(id) + '" onchange="definirTomRapidoMusica(this)">' + optsQuickTom + '</select>' +
             '</div>' +
           '</div>';
       }
@@ -4452,7 +4452,7 @@ function renderizarGrafico14Dias(diarioTodos) {
   const txtVal = claro ? '#27272a' : '#d4d4d8';
   const txtAxis = claro ? '#71717a' : '#a1a1aa';
 
-  let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:440px;display:block;">';
+  let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block;height:auto;">';
   svg += '<line x1="' + padX + '" y1="' + (padTop + barAreaH) + '" x2="' + (w - padX) + '" y2="' + (padTop + barAreaH) + '" stroke="' + baseLine + '" stroke-width="1"/>';
 
   dias.forEach(function(d, idx) {
@@ -4632,8 +4632,8 @@ function criarBlocoEdicaoInstrumento(nome, ativo, equip, cor) {
     '<div class="inst-header-row">' +
       '<button type="button" class="color-dot-btn" style="background:' + esc(corSegura) + ';" onclick="alternarPaletaCor(this)" title="Alterar cor"></button>' +
       '<input type="hidden" class="inst-cor" value="' + esc(corSegura) + '">' +
-      '<input type="text" class="inst-nome" value="' + esc(nome || '') + '" placeholder="Nome do instrumento" style="flex:1;background:var(--surface-field);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:9px 12px;font-size:15px;">' +
-      '<select class="inst-ativo inline-select" style="min-width:82px;">' +
+      '<input type="text" class="inst-nome" value="' + esc(nome || '') + '" placeholder="Nome do instrumento" style="flex:1;min-width:0;background:var(--surface-field);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:9px 12px;font-size:16px;">' +
+      '<select class="inst-ativo inline-select" style="min-width:74px;">' +
         '<option value="Sim"' + (ativo !== 'Não' ? ' selected' : '') + '>Sim</option>' +
         '<option value="Não"' + (ativo === 'Não' ? ' selected' : '') + '>Não</option>' +
       '</select>' +

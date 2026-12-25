@@ -2576,6 +2576,341 @@ body {
   }
 }
 
+/* ==================== MOBILE USABILITY & ZERO HORIZONTAL OVERFLOW ==================== */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.app-shell,
+main,
+.view,
+.subview,
+.grid,
+.grid > *,
+.card,
+.kpi-grid-4,
+.kpi-grid-4 > *,
+.form-grid-2,
+.form-grid-2 > *,
+.form-grid-3,
+.form-grid-3 > *,
+.form-grid-4,
+.form-grid-4 > *,
+.status-grid > *,
+.check-grid > *,
+.compact-list,
+.compact-item,
+.compact-detail,
+.lesson-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.kpi-grid-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.form-grid-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 768px) {
+  .grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .kpi-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .form-grid-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.svg-box,
+.chart-wrap,
+.subnav-scroll,
+.chip-scroll {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.btn-row {
+  flex-wrap: wrap;
+}
+
+.field input,
+.field select,
+.field textarea,
+.inline-select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 767px) {
+  .app-shell {
+    width: 100%;
+    margin-left: 0;
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .page-title {
+    font-size: 16px;
+  }
+
+  .date-badge {
+    font-size: 11px;
+    padding: 5px 9px;
+  }
+
+  main {
+    padding: 14px 12px;
+  }
+
+  .grid {
+    gap: 12px;
+  }
+
+  .card {
+    padding: 15px 14px;
+    border-radius: 14px;
+  }
+
+  .hero-card {
+    padding: 16px 14px;
+  }
+
+  .hero-card h1 {
+    font-size: 1.35rem;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+
+  .row-between {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .inline-select {
+    min-width: 0 !important;
+    max-width: 100%;
+    font-size: 14px;
+  }
+
+  /* Evita auto-zoom do iOS Safari ao tocar em campos */
+  .field input,
+  .field select,
+  .field textarea {
+    font-size: 16px;
+  }
+
+  .form-grid-2.stack-mobile,
+  .form-grid-3.stack-mobile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .status-grid,
+  .check-grid {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  }
+
+  /* Listas compactas (Diário e Repertório) confortáveis em 360px-430px */
+  .compact-row {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .compact-detail {
+    padding: 12px;
+  }
+
+  .compact-title {
+    font-size: 14px;
+  }
+
+  .compact-sub {
+    font-size: 12px;
+  }
+
+  .compact-right {
+    gap: 5px;
+    max-width: 46%;
+  }
+
+  .compact-right .pill {
+    font-size: 11px;
+    padding: 3px 7px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Timer e Metrônomo otimizados para celular */
+  .timer-display {
+    font-size: clamp(2.1rem, 10vw, 2.8rem);
+  }
+
+  .metro-bpm {
+    font-size: clamp(1.9rem, 9vw, 2.5rem);
+  }
+
+  .seg-group .seg-btn {
+    font-size: 12px;
+    padding: 7px 4px;
+  }
+
+  .rud-step {
+    width: 30px;
+    height: 30px;
+    font-size: 0.82rem;
+  }
+
+  .metro-ramp-row {
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .metro-ramp-row input[type="number"] {
+    width: 52px;
+    font-size: 14px;
+  }
+
+  /* Barra flutuante de sessão ativa */
+  .session-bar {
+    left: 10px;
+    right: 10px;
+    padding: 8px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .session-bar-info {
+    gap: 8px;
+    font-size: 12.5px;
+  }
+
+  /* Modo Ensaio / Setlist otimizado para tela de celular */
+  .stage-topbar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .stage-top-left,
+  .stage-top-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .stage-select {
+    min-width: 0;
+    flex: 1 1 160px;
+    max-width: 100%;
+  }
+
+  .stage-body {
+    padding: 14px 12px;
+    align-items: flex-start;
+  }
+
+  .stage-card {
+    padding: 20px 14px;
+    border-radius: 16px;
+  }
+
+  .stage-song-title {
+    font-size: 1.6rem;
+    margin-bottom: 18px;
+  }
+
+  .stage-telemetry {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .stage-stat {
+    padding: 12px 8px;
+  }
+
+  .stage-stat-label {
+    font-size: 0.65rem;
+  }
+
+  .stage-stat-val {
+    font-size: 1.15rem;
+  }
+
+  .stage-link-btn {
+    padding: 10px 14px;
+    font-size: 0.86rem;
+    flex: 1 1 130px;
+    text-align: center;
+  }
+
+  .stage-footer {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .stage-nav-btn {
+    padding: 11px 12px;
+    font-size: 0.9rem;
+  }
+
+  /* Tela de login/biometria */
+  .auth-overlay {
+    padding: 16px;
+  }
+
+  .auth-card {
+    padding: 24px 18px;
+  }
+
+  /* Gráfico e SVG boxes nunca estouram o card */
+  .svg-box,
+  .chart-wrap {
+    padding: 10px;
+  }
+
+  .audio-frame {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .form-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-telemetry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .date-badge {
+    display: none;
+  }
+}
+
+
 
 
 
