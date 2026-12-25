@@ -19,6 +19,9 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -345,6 +348,10 @@
               <button type="button" class="btn btn-xs" id="btnVerTodosDiario" onclick="alternarVerTodosDiario()">Ver todos</button>
             </div>
           </div>
+          <div id="diarioOfflineBanner" class="offline-banner" style="display:none;">
+            <span id="diarioOfflineTexto">Sessões pendentes de sincronização</span>
+            <button type="button" class="btn btn-xs btn-primary" id="btnSincOfflineDiario" onclick="sincronizarFilaOfflineDiario(false)">Sincronizar agora</button>
+          </div>
           <div id="listaDiario"></div>
         </div>
       </div>
@@ -360,6 +367,7 @@
               <p id="repertorioResumoSub">Carregando catálogo...</p>
             </div>
             <div class="row-wrap">
+              <button type="button" class="btn btn-sm btn-stage-launch" id="btnAbrirModoEnsaio" onclick="abrirModoEnsaio()">▶ Modo Ensaio</button>
               <button type="button" class="btn btn-sm" id="btnSincLinksRep" onclick="sincronizarLinksRepertorioUI()">Atualizar links</button>
               <button type="button" class="btn btn-primary btn-sm" id="btnToggleMusicaDrawer" onclick="alternarDrawer('drawerMusica', this, '+ Nova música', 'Fechar')">+ Nova música</button>
             </div>
@@ -1272,6 +1280,29 @@
       <button class="btn btn-sm" id="sessionBtnTimer" onclick="alternarTimer()">Pausar</button>
       <button class="btn btn-sm btn-danger" id="sessionBtnMetro" onclick="alternarMetronomo()" style="display:none;">Parar BPM</button>
     </div>
+  </div>
+
+  <!-- Modo Ensaio / Setlist (Tablet & Desktop Stage View) -->
+  <div id="stageOverlay" class="stage-overlay" style="display:none;" role="dialog" aria-modal="true" aria-label="Modo Ensaio">
+    <div class="stage-progress-track"><div class="stage-progress-fill" id="stageProgressFill"></div></div>
+    <header class="stage-topbar">
+      <div class="stage-top-left">
+        <span class="pill pill-accent" id="stageCounter">1 / 1</span>
+        <select id="stageQuickSelect" class="inline-select stage-select" onchange="irParaMusicaEnsaio(this.value)" aria-label="Selecionar música do setlist"></select>
+      </div>
+      <div class="stage-top-right">
+        <button type="button" class="btn btn-sm btn-primary" id="stageMetroBtn" onclick="alternarMetronomoEnsaio()">▶ Metrônomo</button>
+        <button type="button" class="btn btn-sm btn-danger" onclick="fecharModoEnsaio()">✕ Sair</button>
+      </div>
+    </header>
+
+    <div class="stage-body" id="stageBody"></div>
+
+    <footer class="stage-footer">
+      <button type="button" class="btn stage-nav-btn" id="stagePrevBtn" onclick="navegarEnsaio(-1)">◀ Anterior</button>
+      <div class="stage-hint">Atalhos: ← → navegar • Espaço metrônomo • Esc sair</div>
+      <button type="button" class="btn btn-primary stage-nav-btn" id="stageNextBtn" onclick="navegarEnsaio(1)">Próxima ▶</button>
+    </footer>
   </div>
 
   <div class="toast" id="toastMsg">Salvo</div>

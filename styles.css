@@ -2113,4 +2113,398 @@ body.app-locked .sidebar-backdrop {
   color: var(--danger);
 }
 
+/* ==================== MODERN MUSIC STUDIO VISUAL UPGRADE ==================== */
+:root {
+  --bg: #09090c;
+  --bg-glow:
+    radial-gradient(circle at 14% 0%, rgba(250, 204, 21, 0.09), transparent 40%),
+    radial-gradient(circle at 88% 10%, rgba(34, 197, 94, 0.05), transparent 36%),
+    radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  --surface: #131318;
+  --surface-alt: #191920;
+  --surface-field: #202029;
+  --sidebar-bg: #0d0d11;
+  --hero-bg: linear-gradient(135deg, #1d1a10 0%, #14141a 52%, #0e0e13 100%);
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"] {
+  --bg: #f5f4ef;
+  --bg-glow:
+    radial-gradient(circle at 14% 0%, rgba(250, 204, 21, 0.16), transparent 40%),
+    radial-gradient(circle at 88% 10%, rgba(22, 163, 74, 0.06), transparent 35%),
+    radial-gradient(rgba(17, 17, 19, 0.035) 1px, transparent 1px);
+  --surface: #ffffff;
+  --surface-alt: #f8f7f3;
+  --sidebar-bg: #fcfbf8;
+  --hero-bg: linear-gradient(135deg, #fef9c3 0%, #ffffff 54%, #f8f7f3 100%);
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+.page-title,
+.brand-text,
+.hero-card h1,
+.card h2,
+.card h3,
+.auth-card h1,
+.stage-song-title {
+  font-family: 'Space Grotesk', 'Inter', sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.timer-display,
+.metro-bpm,
+.date-badge,
+.rec-timer,
+.side-count,
+.stage-stat-val.mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Console Glass Topbar & Active Sidebar Fader Indicator */
+.topbar {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.brand-icon {
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.32);
+}
+
+.side-btn {
+  position: relative;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+}
+
+.side-btn.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.75);
+}
+
+/* Studio Hardware Cards */
+.card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--shadow);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+:root[data-theme="light"] .card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), var(--shadow);
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+}
+
+.hero-card {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--accent-border);
+}
+
+.hero-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent) 0%, rgba(250, 204, 21, 0.18) 65%, transparent 100%);
+}
+
+/* OLED-style Timer & Metronome Readouts */
+.timer-display,
+.metro-bpm {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  margin: 10px 0 12px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme="light"] .timer-display,
+:root[data-theme="light"] .metro-bpm {
+  box-shadow: inset 0 1px 4px rgba(17, 17, 19, 0.08);
+}
+
+.beat-dot {
+  transition: transform 0.08s ease, background 0.08s ease, box-shadow 0.08s ease;
+}
+
+.beat-dot.active {
+  transform: scale(1.22);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.75);
+}
+
+.beat-dot.accent.active {
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.95);
+}
+
+/* Tactile Console Buttons */
+.btn {
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease, box-shadow 0.16s ease;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #fde047 0%, #facc15 55%, #eab308 100%);
+  box-shadow: 0 4px 14px rgba(250, 204, 21, 0.22);
+}
+
+.btn-primary:hover {
+  box-shadow: 0 6px 20px rgba(250, 204, 21, 0.32);
+}
+
+.btn-stage-launch {
+  background: var(--ok-soft);
+  border-color: rgba(34, 197, 94, 0.35);
+  color: var(--ok-ink);
+  font-weight: 700;
+}
+
+.btn-stage-launch:hover {
+  border-color: var(--ok);
+}
+
+/* Offline Practice Queue Banner */
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  border: 1px dashed rgba(245, 158, 11, 0.45);
+  color: var(--warn-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.offline-pending-item {
+  border-color: rgba(245, 158, 11, 0.4) !important;
+}
+
+/* ==================== MODO ENSAIO / SETLIST FULLSCREEN ==================== */
+.stage-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1150;
+  background-color: var(--bg);
+  background-image: var(--bg-glow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.stage-progress-track {
+  width: 100%;
+  height: 4px;
+  background: var(--surface-field);
+}
+
+.stage-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--ok) 100%);
+  transition: width 0.25s ease;
+}
+
+.stage-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(14px);
+}
+
+.stage-top-left,
+.stage-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stage-select {
+  max-width: 320px;
+  min-width: 180px;
+}
+
+.stage-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 20px;
+}
+
+.stage-card {
+  width: 100%;
+  max-width: 860px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  padding: 32px 28px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), var(--shadow);
+  text-align: center;
+}
+
+.stage-meta-sub {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+
+.stage-song-title {
+  margin: 0 0 26px;
+  font-size: clamp(1.85rem, 4.6vw, 3.25rem);
+  line-height: 1.12;
+  color: var(--text);
+}
+
+.stage-telemetry {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 24px;
+}
+
+.stage-stat {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.stage-stat-label {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.stage-stat-val {
+  font-size: clamp(1.45rem, 3.2vw, 2.2rem);
+  font-weight: 800;
+  color: var(--text);
+}
+
+.stage-stat-val.accent {
+  color: var(--accent-text);
+}
+
+.stage-stat-val small {
+  font-size: 0.52em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.stage-stat-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.stage-notes {
+  text-align: left;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 24px;
+}
+
+.stage-notes p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 1rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.stage-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.stage-link-btn {
+  padding: 11px 18px;
+  font-size: 0.94rem;
+  text-decoration: none;
+}
+
+.stage-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--topbar-bg);
+  backdrop-filter: blur(14px);
+}
+
+.stage-nav-btn {
+  min-width: 140px;
+  padding: 12px 18px;
+  font-size: 0.96rem;
+}
+
+.stage-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .stage-telemetry {
+    grid-template-columns: 1fr;
+  }
+  .stage-card {
+    padding: 22px 16px;
+  }
+  .stage-hint {
+    display: none;
+  }
+  .stage-nav-btn {
+    min-width: 115px;
+    flex: 1;
+  }
+}
+
+
 

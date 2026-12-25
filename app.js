@@ -488,7 +488,8 @@ function limparEstadoLocalAoSair() {
   } catch (e) {}
   if (typeof TUNER_ATIVO !== 'undefined' && TUNER_ATIVO) pararAfinadorVocal();
   if (typeof METRO_RODANDO !== 'undefined' && METRO_RODANDO) pararMetronomo();
-  if (typeof VOCALIZE_RODANDO !== 'undefined' && VOCALIZE_RODANDO) pararVocalize();
+  if (typeof VOC_RODANDO !== 'undefined' && VOC_RODANDO) pararVocalize();
+  if (typeof STAGE_ATIVO !== 'undefined' && STAGE_ATIVO) fecharModoEnsaio();
   if (typeof descartarGravacaoAudio === 'function') descartarGravacaoAudio();
   fecharMenuMobile();
 }
@@ -984,6 +985,7 @@ function carregarDadosAplicativo() {
       }
       renderizarTudo(!usouCache);
       atualizarSecaoSegurancaUI();
+      sincronizarFilaOfflineDiario(true);
       document.getElementById('loadingScreen').style.display = 'none';
       if (!usouCache) {
         document.getElementById('view-hoje').classList.add('active');
@@ -1375,9 +1377,10 @@ function ouvirDiagramaAula(idAula) {
 }
 
 async function atualizarWakeLock() {
-  const precisa = Boolean(TIMER_ID || METRO_RODANDO || VOC_RODANDO || TUNER_ATIVO);
+  const precisa = Boolean(TIMER_ID || METRO_RODANDO || VOC_RODANDO || TUNER_ATIVO || STAGE_ATIVO);
   const badge = document.getElementById('wakeLockBadge');
   atualizarBarraSessao();
+  if (typeof atualizarBotaoMetroEnsaio === 'function') atualizarBotaoMetroEnsaio();
   if (!('wakeLock' in navigator)) return;
 
   if (precisa && !WAKE_LOCK) {
@@ -1703,6 +1706,97 @@ function cancelarEdicaoDiario() {
   popularSeletorInstrumentos();
 }
 
+const OFFLINE_DIARIO_KEY = 'COACH_MUSICAL_OFFLINE_DIARIO';
+let OFFLINE_SYNC_EM_ANDAMENTO = false;
+
+function lerFilaOfflineDiario() {
+  try {
+    const raw = localStorage.getItem(OFFLINE_DIARIO_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function salvarFilaOfflineDiario(fila) {
+  try {
+    if (fila && fila.length) localStorage.setItem(OFFLINE_DIARIO_KEY, JSON.stringify(fila));
+    else localStorage.removeItem(OFFLINE_DIARIO_KEY);
+  } catch (e) {}
+  atualizarBannerOfflineDiario();
+}
+
+function atualizarBannerOfflineDiario() {
+  const banner = document.getElementById('diarioOfflineBanner');
+  const txt = document.getElementById('diarioOfflineTexto');
+  if (!banner || !txt) return;
+  const fila = lerFilaOfflineDiario();
+  if (!fila.length) {
+    banner.style.display = 'none';
+    return;
+  }
+  banner.style.display = 'flex';
+  txt.textContent = fila.length + (fila.length === 1 ? ' sessão pendente na fila offline' : ' sessões pendentes na fila offline');
+}
+
+function removerItemOfflineDiario(offlineId) {
+  const fila = lerFilaOfflineDiario().filter(function(x) { return x._offlineId !== offlineId; });
+  salvarFilaOfflineDiario(fila);
+  renderizarDiarioRecente();
+  mostrarToast('Registro offline removido');
+}
+
+async function sincronizarFilaOfflineDiario(silencioso) {
+  if (OFFLINE_SYNC_EM_ANDAMENTO) return;
+  const fila = lerFilaOfflineDiario();
+  if (!fila.length) return;
+  if (!navigator.onLine) {
+    if (!silencioso) mostrarToast('Ainda sem conexão com a internet');
+    return;
+  }
+
+  OFFLINE_SYNC_EM_ANDAMENTO = true;
+  const btn = document.getElementById('btnSincOfflineDiario');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sincronizando...'; }
+
+  let restantes = fila.slice();
+  let sincronizados = 0;
+  let ultimaLista = null;
+
+  try {
+    while (restantes.length > 0) {
+      const atual = restantes[0];
+      const payloadEnvio = Object.assign({}, atual);
+      delete payloadEnvio._offlineId;
+      ultimaLista = await chamarApi('salvarPratica', payloadEnvio);
+      restantes.shift();
+      sincronizados++;
+      salvarFilaOfflineDiario(restantes);
+    }
+    if (ultimaLista && APP_STATE) {
+      APP_STATE.diarioCompleto = ultimaLista;
+      salvarCacheLocal();
+      renderizarDiarioRecente();
+      renderizarDashboardEvolucao();
+    }
+    if (sincronizados > 0) {
+      mostrarToast(sincronizados + (sincronizados === 1 ? ' sessão offline sincronizada' : ' sessões offline sincronizadas'));
+    }
+  } catch (err) {
+    if (!silencioso) mostrarToast('Erro ao sincronizar fila: ' + (err && err.message ? err.message : 'sem conexão'));
+  } finally {
+    OFFLINE_SYNC_EM_ANDAMENTO = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Sincronizar agora'; }
+    atualizarBannerOfflineDiario();
+  }
+}
+
+function ehErroDeRede(err) {
+  const msg = String(err && err.message ? err.message : err).toLowerCase();
+  return !navigator.onLine || msg.indexOf('conexão') !== -1 || msg.indexOf('network') !== -1 || msg.indexOf('failed to fetch') !== -1;
+}
+
 function enviarDiario(event) {
   event.preventDefault();
   const btn = document.getElementById('btnSalvarDiario');
@@ -1721,6 +1815,17 @@ function enviarDiario(event) {
     anotacoes: document.getElementById('regAnotacoes').value.trim()
   };
 
+  if (!idEdit && !navigator.onLine) {
+    const fila = lerFilaOfflineDiario();
+    fila.push(Object.assign({ _offlineId: 'OFF-' + Date.now() }, payload));
+    salvarFilaOfflineDiario(fila);
+    renderizarDiarioRecente();
+    cancelarEdicaoDiario();
+    btn.disabled = false;
+    mostrarToast('Sem internet: sessão salva na fila offline');
+    return;
+  }
+
   chamarApi('salvarPratica', payload)
     .then(function(listaAtualizada) {
       APP_STATE.diarioCompleto = listaAtualizada;
@@ -1732,6 +1837,16 @@ function enviarDiario(event) {
       mostrarToast(idEdit ? 'Sessão atualizada' : 'Sessão salva');
     })
     .catch(function(erro) {
+      if (!idEdit && ehErroDeRede(erro)) {
+        const fila = lerFilaOfflineDiario();
+        fila.push(Object.assign({ _offlineId: 'OFF-' + Date.now() }, payload));
+        salvarFilaOfflineDiario(fila);
+        renderizarDiarioRecente();
+        cancelarEdicaoDiario();
+        btn.disabled = false;
+        mostrarToast('Sem conexão: sessão salva na fila offline');
+        return;
+      }
       btn.disabled = false;
       btn.textContent = idEdit ? 'Atualizar sessão' : 'Salvar sessão';
       mostrarToast('Erro ao salvar: ' + erro.message);
@@ -1771,12 +1886,33 @@ function classePillSensacao(sens) {
 }
 
 function renderizarDiarioRecente() {
+  atualizarBannerOfflineDiario();
   const lista = document.getElementById('listaDiario');
   const filtroInst = document.getElementById('filtroDiarioInst').value || 'Todos';
-  let itens = (APP_STATE.diarioCompleto || []).filter(function(item) {
+
+  const pendentes = lerFilaOfflineDiario()
+    .filter(function(p) { return filtroInst === 'Todos' || p.instrumento === filtroInst; })
+    .slice().reverse()
+    .map(function(p) {
+      return {
+        _offline: true,
+        'ID Sessão': p._offlineId,
+        'Data': p.data,
+        'Instrumento': p.instrumento,
+        'Minutos Praticados': p.minutos,
+        'Tipo de Registro': p.tipoRegistro,
+        'Sensação': p.sensacao,
+        'Música ou App Externo': p.musicaOuApp,
+        'BPM Alcançado': p.bpm,
+        'Anotações': p.anotacoes
+      };
+    });
+
+  let sincronizados = (APP_STATE.diarioCompleto || []).filter(function(item) {
     return filtroInst === 'Todos' || item['Instrumento'] === filtroInst;
   }).slice().reverse();
 
+  let itens = pendentes.concat(sincronizados);
   if (!DIARIO_VER_TODOS) itens = itens.slice(0, 12);
 
   if (!itens.length) {
@@ -1802,24 +1938,28 @@ function renderizarDiarioRecente() {
         item['Música ou App Externo'] ? ('Ref: ' + item['Música ou App Externo']) : ''
       ].filter(Boolean).join(' • ');
 
+      const acoesHtml = item._offline
+        ? '<button type="button" class="btn btn-xs btn-primary" onclick="sincronizarFilaOfflineDiario(false)">Sincronizar agora</button>' +
+          '<button type="button" class="btn btn-xs btn-danger" onclick="removerItemOfflineDiario(\'' + esc(id) + '\')">Descartar</button>'
+        : '<button type="button" class="btn btn-xs" data-id="' + esc(id) + '" onclick="editarPraticaSalva(this)">Editar</button>' +
+          '<button type="button" class="btn btn-xs btn-danger" data-id="' + esc(id) + '" onclick="excluirPraticaSalva(this)">Excluir</button>';
+
       detalheHtml =
         '<div class="compact-detail">' +
           '<p style="color:var(--text-soft);font-size:13px;margin-bottom:6px;">' + esc(metaExtras) + '</p>' +
           (item['Anotações'] ? '<p style="color:var(--text);font-size:13.5px;margin-bottom:10px;white-space:pre-wrap;">' + esc(item['Anotações']) + '</p>' : '<p style="font-size:12.5px;margin-bottom:10px;">Sem anotações adicionais.</p>') +
-          '<div class="row-wrap">' +
-            '<button type="button" class="btn btn-xs" data-id="' + esc(id) + '" onclick="editarPraticaSalva(this)">Editar</button>' +
-            '<button type="button" class="btn btn-xs btn-danger" data-id="' + esc(id) + '" onclick="excluirPraticaSalva(this)">Excluir</button>' +
-          '</div>' +
+          '<div class="row-wrap">' + acoesHtml + '</div>' +
         '</div>';
     }
 
-    return '<div class="compact-item ' + (aberto ? 'open' : '') + '">' +
+    return '<div class="compact-item ' + (aberto ? 'open' : '') + (item._offline ? ' offline-pending-item' : '') + '">' +
       '<button type="button" class="compact-row" data-id="' + esc(id) + '" onclick="alternarExpandirDiario(this.getAttribute(\'data-id\'))">' +
         '<div class="compact-main">' +
           '<div class="compact-title">' + emojiInst(item['Instrumento']) + '</div>' +
           '<div class="compact-sub">' + esc(subLinha) + '</div>' +
         '</div>' +
         '<div class="compact-right">' +
+          (item._offline ? '<span class="pill pill-warn">Pendente</span>' : '') +
           '<span class="pill">' + esc(item['Minutos Praticados']) + ' min</span>' +
           (item['Sensação'] ? '<span class="' + classePillSensacao(item['Sensação']) + '">' + esc(item['Sensação']) + '</span>' : '') +
           '<svg class="compact-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>' +
@@ -1831,6 +1971,12 @@ function renderizarDiarioRecente() {
 
   lista.innerHTML = '<div class="compact-list">' + rowsHtml + '</div>';
 }
+
+window.addEventListener('online', function() {
+  if (temSessaoLocalValida()) {
+    sincronizarFilaOfflineDiario(true);
+  }
+});
 
 // ==================== IMPROVISO ====================
 function selecionarNivelImproviso(nivel) {
@@ -2797,6 +2943,7 @@ function renderizarRepertorio() {
     return;
   }
 
+  REPERTORIO_FILTRADO_ATUAL = filtradas;
   const visiveis = filtradas.slice(0, REPERTORIO_LIMITE);
 
   const rowsHtml = visiveis.map(function(m) {
@@ -2933,6 +3080,183 @@ function renderizarRepertorio() {
     pagBox.innerHTML = '';
   }
 }
+
+// ==================== MODO ENSAIO / SETLIST (TABLET & DESKTOP) ====================
+let REPERTORIO_FILTRADO_ATUAL = [];
+let STAGE_ATIVO = false;
+let STAGE_LISTA = [];
+let STAGE_IDX = 0;
+
+function abrirModoEnsaio() {
+  const base = (REPERTORIO_FILTRADO_ATUAL && REPERTORIO_FILTRADO_ATUAL.length)
+    ? REPERTORIO_FILTRADO_ATUAL.slice()
+    : (APP_STATE && APP_STATE.repertorio ? APP_STATE.repertorio.slice() : []);
+
+  if (!base.length) {
+    mostrarToast('Nenhuma música disponível no filtro atual para o Modo Ensaio');
+    return;
+  }
+
+  STAGE_LISTA = base;
+  STAGE_IDX = 0;
+  STAGE_ATIVO = true;
+  const overlay = document.getElementById('stageOverlay');
+  if (overlay) overlay.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+
+  const sel = document.getElementById('stageQuickSelect');
+  if (sel) {
+    sel.innerHTML = STAGE_LISTA.map(function(m, idx) {
+      return '<option value="' + idx + '">' + (idx + 1) + '. ' + esc(m['Título']) + (m['Artista'] ? ' — ' + esc(m['Artista']) : '') + '</option>';
+    }).join('');
+  }
+
+  renderizarSlideEnsaio();
+  atualizarWakeLock();
+}
+
+function fecharModoEnsaio() {
+  STAGE_ATIVO = false;
+  const overlay = document.getElementById('stageOverlay');
+  if (overlay) overlay.style.display = 'none';
+  document.body.style.overflow = '';
+  atualizarWakeLock();
+}
+
+function navegarEnsaio(delta) {
+  if (!STAGE_ATIVO || !STAGE_LISTA.length) return;
+  const novo = STAGE_IDX + delta;
+  if (novo < 0 || novo >= STAGE_LISTA.length) return;
+  STAGE_IDX = novo;
+  if (METRO_RODANDO) pararMetronomo();
+  renderizarSlideEnsaio();
+}
+
+function irParaMusicaEnsaio(idx) {
+  const n = Number(idx);
+  if (!isFinite(n) || n < 0 || n >= STAGE_LISTA.length) return;
+  STAGE_IDX = n;
+  if (METRO_RODANDO) pararMetronomo();
+  renderizarSlideEnsaio();
+}
+
+function atualizarBotaoMetroEnsaio() {
+  const btn = document.getElementById('stageMetroBtn');
+  if (!btn || !STAGE_ATIVO || !STAGE_LISTA[STAGE_IDX]) return;
+  const m = STAGE_LISTA[STAGE_IDX];
+  const bpm = Number(m['BPM Atual']) || Number(m['BPM']) || METRO_BPM || 90;
+  if (METRO_RODANDO) {
+    btn.textContent = '■ Parar (' + METRO_BPM + ' BPM)';
+    btn.classList.remove('btn-primary');
+    btn.classList.add('btn-danger');
+  } else {
+    btn.textContent = '▶ ' + bpm + ' BPM';
+    btn.classList.remove('btn-danger');
+    btn.classList.add('btn-primary');
+  }
+}
+
+function alternarMetronomoEnsaio() {
+  if (!STAGE_ATIVO || !STAGE_LISTA[STAGE_IDX]) return;
+  const m = STAGE_LISTA[STAGE_IDX];
+  const bpm = Number(m['BPM Atual']) || Number(m['BPM']) || 90;
+  if (!METRO_RODANDO) {
+    definirBpm(bpm);
+  }
+  alternarMetronomo();
+  atualizarBotaoMetroEnsaio();
+}
+
+function renderizarSlideEnsaio() {
+  const m = STAGE_LISTA[STAGE_IDX];
+  if (!m) return;
+
+  const total = STAGE_LISTA.length;
+  const pct = total > 1 ? Math.round(((STAGE_IDX + 1) / total) * 100) : 100;
+  const fill = document.getElementById('stageProgressFill');
+  if (fill) fill.style.width = pct + '%';
+
+  const counter = document.getElementById('stageCounter');
+  if (counter) counter.textContent = (STAGE_IDX + 1) + ' / ' + total;
+
+  const sel = document.getElementById('stageQuickSelect');
+  if (sel) sel.value = String(STAGE_IDX);
+
+  const prevBtn = document.getElementById('stagePrevBtn');
+  const nextBtn = document.getElementById('stageNextBtn');
+  if (prevBtn) prevBtn.disabled = STAGE_IDX === 0;
+  if (nextBtn) nextBtn.disabled = STAGE_IDX >= total - 1;
+
+  const tomOrig = m['Tonalidade'] || '—';
+  const tomPrat = m['Tom Prática'] || tomOrig;
+  const capo = m['Capo'] || 'Sem capo';
+  const bpmOrig = m['BPM'] || '—';
+  const bpmAtual = m['BPM Atual'] || bpmOrig;
+  const links = obterLinksMusica(m);
+
+  const hrefCc = urlSegura(links.cifraDirect);
+  const hrefPdf = urlSegura(m['Link Cifra Drive']);
+  const hrefSp = urlSegura(links.spotify);
+  const hrefYt = urlSegura(links.ytMusic);
+  const hrefRef = urlSegura(m['Link Referência']);
+
+  const metaSub = [m['Artista'], m['Estilo'], m['Lista Repertório']].filter(Boolean).join(' • ');
+
+  const body = document.getElementById('stageBody');
+  if (body) {
+    body.innerHTML =
+      '<div class="stage-card">' +
+        '<div class="stage-meta-sub">' + esc(metaSub || 'Repertório') + '</div>' +
+        '<h2 class="stage-song-title">' + esc(m['Título']) + '</h2>' +
+        '<div class="stage-telemetry">' +
+          '<div class="stage-stat">' +
+            '<span class="stage-stat-label">Tom de Prática</span>' +
+            '<span class="stage-stat-val accent">' + esc(tomPrat) + '</span>' +
+            (tomOrig !== tomPrat ? '<span class="stage-stat-sub">Original: ' + esc(tomOrig) + '</span>' : '') +
+          '</div>' +
+          '<div class="stage-stat">' +
+            '<span class="stage-stat-label">Capotraste</span>' +
+            '<span class="stage-stat-val">' + esc(capo) + '</span>' +
+          '</div>' +
+          '<div class="stage-stat">' +
+            '<span class="stage-stat-label">Andamento</span>' +
+            '<span class="stage-stat-val mono">' + esc(bpmAtual) + ' <small>BPM</small></span>' +
+            (bpmOrig !== bpmAtual && bpmOrig !== '—' ? '<span class="stage-stat-sub">Alvo: ' + esc(bpmOrig) + ' BPM</span>' : '') +
+          '</div>' +
+        '</div>' +
+        (m['Notas de Arranjo']
+          ? '<div class="stage-notes"><div class="label" style="margin-bottom:6px;">Notas de Arranjo</div><p>' + esc(m['Notas de Arranjo']) + '</p></div>'
+          : '') +
+        '<div class="stage-links">' +
+          (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary stage-link-btn">Abrir Cifra Club</a>' : '') +
+          (hrefPdf ? '<a href="' + esc(hrefPdf) + '" target="_blank" rel="noopener noreferrer" class="btn btn-ok stage-link-btn">Cifra PDF (Drive)</a>' : '') +
+          (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Spotify</a>' : '') +
+          (hrefYt ? '<a href="' + esc(hrefYt) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">YT Music</a>' : '') +
+          (hrefRef ? '<a href="' + esc(hrefRef) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Referência</a>' : '') +
+        '</div>' +
+      '</div>';
+  }
+
+  atualizarBotaoMetroEnsaio();
+}
+
+document.addEventListener('keydown', function(ev) {
+  if (!STAGE_ATIVO) return;
+  const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (ev.key === 'Escape') {
+    fecharModoEnsaio();
+  } else if (ev.key === 'ArrowRight') {
+    ev.preventDefault();
+    navegarEnsaio(1);
+  } else if (ev.key === 'ArrowLeft') {
+    ev.preventDefault();
+    navegarEnsaio(-1);
+  } else if (ev.key === ' ') {
+    ev.preventDefault();
+    alternarMetronomoEnsaio();
+  }
+});
 
 // ==================== COACH GEMINI ====================
 function atualizarStatusGeminiUI() {
