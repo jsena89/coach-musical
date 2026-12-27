@@ -8,6 +8,9 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   collection,
   doc,
   getDoc,
@@ -33,35 +36,42 @@ const OperationType = {
 };
 
 const firebaseConfig = await fetch('./firebase-applet-config.json').then(function(r) {
-  if (!r.ok) throw new Error('Não foi possível carregar firebase-applet-config.json');
+  if (!r.ok) throw new Error('Não foi possível carregar a configuração do aplicativo.');
   return r.json();
 });
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+let db;
+try {
+  db = initializeFirestore(app, {
+    localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+  }, firebaseConfig.firestoreDatabaseId);
+} catch (_err) {
+  db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
 
 let ACERVO_CACHE = null;
 
+function traduzirErroFirestore(error) {
+  const code = String((error && error.code) || '').toLowerCase();
+  if (code.includes('permission-denied')) return 'Sem permissão para concluir esta operação.';
+  if (code.includes('unauthenticated')) return 'Sessão expirada. Faça login novamente.';
+  if (code.includes('unavailable') || code.includes('network')) return 'Sem conexão com o servidor. Os dados serão sincronizados quando a internet voltar.';
+  if (code.includes('deadline-exceeded')) return 'A conexão demorou mais que o esperado. Tente novamente.';
+  if (code.includes('resource-exhausted')) return 'Limite temporário de uso atingido. Tente novamente em instantes.';
+  if (code.includes('invalid-argument')) return 'Algum campo informado está fora do formato esperado.';
+  return 'Não foi possível concluir a operação no banco de dados. Tente novamente.';
+}
+
 function handleFirestoreError(error, operationType, path) {
-  const u = auth.currentUser;
-  const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
+  console.error('Firestore Error:', {
     operationType: operationType,
     path: path,
-    authInfo: {
-      userId: u ? u.uid : null,
-      email: u ? u.email : null,
-      emailVerified: u ? u.emailVerified : null,
-      isAnonymous: u ? u.isAnonymous : null,
-      tenantId: u ? u.tenantId : null,
-      providerInfo: (u && u.providerData) ? u.providerData.map(function(p) {
-        return { providerId: p.providerId, email: p.email };
-      }) : []
-    }
-  };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(error instanceof Error ? error.message : String(error));
+    code: error && error.code ? error.code : 'unknown'
+  });
+  throw new Error(traduzirErroFirestore(error));
 }
 
 function exigirUsuario() {
@@ -375,15 +385,13 @@ async function montarBibliotecaMesclada(uid) {
 }
 
 // ==================== SEED INICIAL NO FIRESTORE ====================
-async function garantirSeedInicial(uid) {
-  const planoExist = await listarColecaoUsuario('plano_semanal', uid);
-  const instExist = await listarColecaoUsuario('instrumentos', uid);
-  const cfgRef = doc(db, 'configuracoes', uid);
-  const cfgSnap = await getDoc(cfgRef);
-  const desExist = await listarColecaoUsuario('desafios', uid);
-
+async function seedFaltantes(uid, planoExist, instExist, cfgSnap, desExist) {
   const promessas = [];
   const agora = Date.now();
+  let planoOut = planoExist;
+  let instOut = instExist;
+  let cfgOut = cfgSnap.exists() ? cfgSnap.data() : null;
+  let desOut = desExist;
 
   if (!planoExist.length) {
     const planoPadrao = [
@@ -395,8 +403,10 @@ async function garantirSeedInicial(uid) {
       { dia: 'Sábado', principal: 'Ukulele', secundario: 'Kalimba', tipo: 'Exploração Livre', setup: 'Ukulele Acústico, Kalimba', foco1: 'Dedilhado ou levada rítmica', foco2: 'Estudo de melodia ou nova levada', foco3: 'Improvisação livre', ordem: 6 },
       { dia: 'Domingo', principal: 'Escuta Ativa', secundario: '', tipo: 'Descanso Ativo', setup: 'Fone Logitech G Pro', foco1: 'Selecionar 2 músicas do repertório', foco2: 'Escuta analítica por instrumento', foco3: 'Registrar notas no repertório', ordem: 7 }
     ];
-    planoPadrao.forEach(function(item) {
-      promessas.push(setDoc(doc(db, 'plano_semanal', uid + '_' + item.ordem), Object.assign({ ownerId: uid, updatedAt: agora }, item)));
+    planoOut = planoPadrao.map(function(item) {
+      const docObj = Object.assign({ ownerId: uid, updatedAt: agora }, item);
+      promessas.push(setDoc(doc(db, 'plano_semanal', uid + '_' + item.ordem), docObj));
+      return docObj;
     });
   }
 
@@ -410,25 +420,28 @@ async function garantirSeedInicial(uid) {
       { nome: 'Ukulele', ativo: 'Sim', equipamento: 'Ukulele Acústico', cor: '#8b5cf6', ordem: 6 },
       { nome: 'Kalimba', ativo: 'Sim', equipamento: 'Kalimba', cor: '#06b6d4', ordem: 7 }
     ];
-    instPadrao.forEach(function(item) {
-      promessas.push(setDoc(doc(db, 'instrumentos', uid + '_' + item.ordem), Object.assign({ ownerId: uid, updatedAt: agora }, item)));
+    instOut = instPadrao.map(function(item) {
+      const docObj = Object.assign({ ownerId: uid, updatedAt: agora }, item);
+      promessas.push(setDoc(doc(db, 'instrumentos', uid + '_' + item.ordem), docObj));
+      return docObj;
     });
   }
 
-  if (!cfgSnap.exists()) {
-    promessas.push(setDoc(cfgRef, {
+  if (!cfgOut) {
+    cfgOut = {
       ownerId: uid,
       BLOCO_1_MIN: '5',
       BLOCO_2_MIN: '15',
       BLOCO_3_MIN: '10',
       GEMINI_MODEL: GEMINI_MODEL_PADRAO,
       updatedAt: agora
-    }));
+    };
+    promessas.push(setDoc(doc(db, 'configuracoes', uid), cfgOut));
   }
 
   if (!desExist.length) {
     const idDes = gerarId('DES-');
-    promessas.push(setDoc(doc(db, 'desafios', idDes), {
+    const desObj = {
       ownerId: uid,
       idDesafio: idDes,
       mesAno: hojeIso(),
@@ -440,10 +453,13 @@ async function garantirSeedInicial(uid) {
       aprendizados: '',
       createdAt: agora,
       updatedAt: agora
-    }));
+    };
+    promessas.push(setDoc(doc(db, 'desafios', idDes), desObj));
+    desOut = [desObj];
   }
 
   if (promessas.length) await Promise.all(promessas);
+  return { planoDocs: planoOut, instDocs: instOut, cfg: cfgOut, desDocs: desOut };
 }
 
 // ==================== DISPATCHER DE ACOES ====================
@@ -456,12 +472,11 @@ async function executarAcao(action, payload) {
 
   switch (action) {
     case 'getInitialData': {
-      await garantirSeedInicial(uid);
       const [
-        planoDocs,
-        instDocs,
+        planoRaw,
+        instRaw,
         cfgSnap,
-        desDocs,
+        desRaw,
         diarioDocs,
         biblioteca,
         timbresDocs,
@@ -483,7 +498,8 @@ async function executarAcao(action, payload) {
         chamarBackendGemini('/api/gemini/status', {}).catch(function() { return { configurada: false }; })
       ]);
 
-      const cfg = cfgSnap.exists() ? cfgSnap.data() : {};
+      const seeded = await seedFaltantes(uid, planoRaw, instRaw, cfgSnap, desRaw);
+      const cfg = seeded.cfg || {};
       const configuracoes = {
         BLOCO_1_MIN: cfg.BLOCO_1_MIN || '5',
         BLOCO_2_MIN: cfg.BLOCO_2_MIN || '15',
@@ -493,7 +509,7 @@ async function executarAcao(action, payload) {
 
       const diasSemana = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
       const hoje = new Date();
-      const desafios = desDocs.sort(function(a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).map(mapDesafioParaApp);
+      const desafios = seeded.desDocs.sort(function(a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).map(mapDesafioParaApp);
 
       return {
         schemaVersion: SCHEMA_VERSION_ATUAL,
@@ -503,8 +519,8 @@ async function executarAcao(action, payload) {
         dataIso: hojeIso(),
         mesAnoAtual: String(hoje.getMonth() + 1).padStart(2, '0') + '/' + hoje.getFullYear(),
         mesIsoAtual: hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0'),
-        planoSemanal: planoDocs.sort(function(a, b) { return (a.ordem || 0) - (b.ordem || 0); }).map(mapPlanoParaApp),
-        instrumentos: instDocs.sort(function(a, b) { return (a.ordem || 0) - (b.ordem || 0); }).map(mapInstrumentoParaApp),
+        planoSemanal: seeded.planoDocs.sort(function(a, b) { return (a.ordem || 0) - (b.ordem || 0); }).map(mapPlanoParaApp),
+        instrumentos: seeded.instDocs.sort(function(a, b) { return (a.ordem || 0) - (b.ordem || 0); }).map(mapInstrumentoParaApp),
         configuracoes: configuracoes,
         desafios: desafios,
         desafioAtual: desafios.length ? desafios[desafios.length - 1] : null,

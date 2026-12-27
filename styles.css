@@ -2914,3 +2914,324 @@ main,
 
 
 
+
+/* ==================== AUDITORIA UX/UI: OFFLINE, SKELETON, BOTTOM NAV, MODAL, TOASTS ==================== */
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  background: rgba(245, 158, 11, 0.16);
+  border-bottom: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.offline-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #f59e0b;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+}
+
+/* Skeleton Loader (Limiar de Doherty) */
+.loading-screen {
+  min-height: 45vh;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 6px 0 24px;
+}
+
+.skeleton-stack {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+}
+
+.skeleton-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 767px) {
+  .skeleton-grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.skeleton-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.skeleton-line,
+.skeleton-pill {
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--surface-field) 25%, var(--surface-2, rgba(255, 255, 255, 0.08)) 50%, var(--surface-field) 75%);
+  background-size: 200% 100%;
+  animation: skeletonShimmer 1.3s ease-in-out infinite;
+}
+
+.skeleton-line.sm { height: 12px; }
+.skeleton-line.md { height: 16px; }
+.skeleton-line.lg { height: 26px; }
+.skeleton-line.xl { height: 42px; }
+
+.skeleton-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.skeleton-pill {
+  height: 46px;
+  border-radius: 10px;
+}
+
+.skeleton-caption {
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+@keyframes skeletonShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Metrônomo Avançado e Filtros Repertório (Lei de Hick) */
+.metro-advanced {
+  margin: 10px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-field);
+  overflow: hidden;
+}
+
+.metro-advanced summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+.metro-advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+.metro-advanced summary::after {
+  content: '▾';
+  font-size: 13px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.metro-advanced[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.metro-advanced-body {
+  padding: 4px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.rep-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.rep-search-bar input {
+  flex: 1;
+  min-width: 0;
+}
+
+.rep-filters-panel {
+  margin-bottom: 14px;
+}
+
+@media (max-width: 767px) {
+  .rep-filters-panel:not(.open) {
+    display: none;
+  }
+}
+
+/* Toasts semânticos e responsivos */
+.toast {
+  max-width: calc(100vw - 28px);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+  border-radius: 14px;
+}
+
+.toast.toast-success {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.toast.toast-error {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.toast.toast-warn {
+  background: #d97706;
+  color: #ffffff;
+}
+
+/* Alvos de toque confortáveis (Lei de Fitts) */
+@media (max-width: 899px) {
+  .btn-sm {
+    min-height: 42px;
+    padding: 8px 13px;
+  }
+
+  .btn-xs {
+    min-height: 38px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+  }
+
+  .star-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .app-shell {
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+
+  .session-bar {
+    bottom: calc(74px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Barra de Navegação Inferior Mobile (Lei de Fitts — zona do polegar) */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  body:not(.app-locked) .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: stretch;
+    background: var(--topbar-bg);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid var(--border);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.25);
+  }
+}
+
+.bottom-nav-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  cursor: pointer;
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.bottom-nav-btn svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.bottom-nav-btn.active {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+/* Modal próprio de confirmação */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(5, 5, 8, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.confirm-overlay.open {
+  display: flex;
+}
+
+.confirm-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+.confirm-card h3 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.confirm-card p {
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: var(--text-soft);
+  line-height: 1.5;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.confirm-actions .btn {
+  min-height: 44px;
+  flex: 1;
+}

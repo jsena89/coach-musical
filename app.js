@@ -420,14 +420,16 @@ function limparEstadoLocalAoSair() {
   fecharMenuMobile();
 }
 
-function sairDaSessao() {
-  if (!confirm('Deseja sair da sua conta neste dispositivo?')) return;
+async function sairDaSessao() {
+  const ok = await confirmarAcao('Deseja sair da sua conta neste dispositivo?', 'Sair da conta', 'Sair');
+  if (!ok) return;
   limparEstadoLocalAoSair();
   exibirTelaLogin('');
 }
 
-function revogarTodasSessoes() {
-  if (!confirm('Encerrar todas as sessões ativas em todos os dispositivos? Você precisará fazer login novamente com o Google.')) return;
+async function revogarTodasSessoes() {
+  const ok = await confirmarAcao('Encerrar todas as sessões ativas em todos os dispositivos? Você precisará fazer login novamente com o Google.', 'Encerrar sessões', 'Encerrar todas');
+  if (!ok) return;
   const btn = document.getElementById('btnRevogarSessoes');
   if (btn) { btn.disabled = true; btn.textContent = 'Encerrando...'; }
 
@@ -952,6 +954,17 @@ function salvarCacheLocal() {
 }
 
 // ==================== NAVIGATION & DRAWERS ====================
+function sincronizarBottomNav(viewId) {
+  document.querySelectorAll('#mobileBottomNav .bottom-nav-btn').forEach(function(b) {
+    b.classList.toggle('active', b.getAttribute('data-view') === viewId);
+  });
+}
+
+function navegarMobile(viewId, sideBtnId) {
+  const sideBtn = document.getElementById(sideBtnId);
+  navegar(viewId, sideBtn);
+}
+
 function navegar(viewId, botao) {
   document.querySelectorAll('.view').forEach(function(v) { v.classList.remove('active'); });
   document.querySelectorAll('.side-btn').forEach(function(b) { b.classList.remove('active'); });
@@ -961,6 +974,7 @@ function navegar(viewId, botao) {
     const ttl = botao.getAttribute('data-title');
     if (ttl) document.getElementById('topbarTitle').textContent = ttl;
   }
+  sincronizarBottomNav(viewId);
   fecharMenuMobile();
   if (viewId === 'view-evolucao') {
     renderizarDashboardEvolucao();
@@ -1846,8 +1860,31 @@ function enviarDiario(event) {
     renderizarDiarioRecente();
     cancelarEdicaoDiario();
     btn.disabled = false;
-    mostrarToast('Sem internet: sessão salva na fila offline');
+    mostrarToast('Sem internet: sessão salva na fila offline', 'warn');
     return;
+  }
+
+  // Atualização otimista para resposta imediata (< 100ms)
+  const snapshotAnterior = (APP_STATE.diarioCompleto || []).slice();
+  if (!idEdit) {
+    const tempItem = {
+      'ID Sessão': 'TMP-' + Date.now(),
+      'Data': payload.data,
+      'Instrumento': payload.instrumento,
+      'Minutos Praticados': String(payload.minutos),
+      'Tipo de Registro': payload.tipoRegistro,
+      'Sensação': payload.sensacao,
+      'ID Aula Ref': payload.idAulaRef,
+      'Música ou App Externo': payload.musicaOuApp,
+      'BPM Alcançado': payload.bpm,
+      'Anotações': payload.anotacoes
+    };
+    APP_STATE.diarioCompleto = snapshotAnterior.concat([tempItem]);
+    renderizarDiarioRecente();
+    renderizarDashboardEvolucao();
+    cancelarEdicaoDiario();
+    btn.disabled = false;
+    mostrarToast('Sessão salva', 'success');
   }
 
   chamarApi('salvarPratica', payload)
@@ -1856,39 +1893,56 @@ function enviarDiario(event) {
       salvarCacheLocal();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
-      cancelarEdicaoDiario();
-      btn.disabled = false;
-      mostrarToast(idEdit ? 'Sessão atualizada' : 'Sessão salva');
+      if (idEdit) {
+        cancelarEdicaoDiario();
+        btn.disabled = false;
+        mostrarToast('Sessão atualizada', 'success');
+      }
     })
     .catch(function(erro) {
+      APP_STATE.diarioCompleto = snapshotAnterior;
       if (!idEdit && ehErroDeRede(erro)) {
         const fila = lerFilaOfflineDiario();
         fila.push(Object.assign({ _offlineId: 'OFF-' + Date.now() }, payload));
         salvarFilaOfflineDiario(fila);
         renderizarDiarioRecente();
-        cancelarEdicaoDiario();
+        renderizarDashboardEvolucao();
         btn.disabled = false;
-        mostrarToast('Sem conexão: sessão salva na fila offline');
+        mostrarToast('Sem conexão: sessão movida para a fila offline', 'warn');
         return;
       }
+      renderizarDiarioRecente();
+      renderizarDashboardEvolucao();
       btn.disabled = false;
       btn.textContent = idEdit ? 'Atualizar sessão' : 'Salvar sessão';
-      mostrarToast('Erro ao salvar: ' + erro.message);
+      mostrarToast('Erro ao salvar: ' + erro.message, 'error');
     });
 }
 
-function excluirPraticaSalva(btn) {
+async function excluirPraticaSalva(btn) {
   const id = btn.getAttribute('data-id');
-  if (!confirm('Excluir este registro de prática?')) return;
+  const ok = await confirmarAcao('Excluir este registro de prática?', 'Excluir prática', 'Excluir');
+  if (!ok) return;
+
+  const snapshot = (APP_STATE.diarioCompleto || []).slice();
+  APP_STATE.diarioCompleto = snapshot.filter(function(item) { return item['ID Sessão'] !== id; });
+  renderizarDiarioRecente();
+  renderizarDashboardEvolucao();
+  mostrarToast('Registro excluído', 'success');
+
   chamarApi('excluirPratica', { idSessao: id })
     .then(function(listaAtualizada) {
       APP_STATE.diarioCompleto = listaAtualizada;
       salvarCacheLocal();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
-      mostrarToast('Registro excluído');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + e.message); });
+    .catch(function(e) {
+      APP_STATE.diarioCompleto = snapshot;
+      renderizarDiarioRecente();
+      renderizarDashboardEvolucao();
+      mostrarToast('Erro: ' + e.message, 'error');
+    });
 }
 
 function alternarVerTodosDiario() {
@@ -1996,11 +2050,26 @@ function renderizarDiarioRecente() {
   lista.innerHTML = '<div class="compact-list">' + rowsHtml + '</div>';
 }
 
+function atualizarBannerOffline() {
+  const banner = document.getElementById('offlineBanner');
+  if (!banner) return;
+  banner.style.display = navigator.onLine ? 'none' : 'flex';
+}
+
 window.addEventListener('online', function() {
+  atualizarBannerOffline();
+  mostrarToast('Conexão restabelecida', 'success');
   if (temSessaoLocalValida()) {
     sincronizarFilaOfflineDiario(true);
   }
 });
+
+window.addEventListener('offline', function() {
+  atualizarBannerOffline();
+  mostrarToast('Você está offline — usando dados em cache', 'warn');
+});
+
+document.addEventListener('DOMContentLoaded', atualizarBannerOffline);
 
 // ==================== IMPROVISO ====================
 function selecionarNivelImproviso(nivel) {
@@ -2517,17 +2586,27 @@ function toggleFavoritoTimbre(btn) {
     .catch(function(e) { mostrarToast('Erro: ' + e.message); });
 }
 
-function deletarTimbre(btn) {
+async function deletarTimbre(btn) {
   const idTimbre = btn.getAttribute('data-id');
-  if (!confirm('Excluir este timbre?')) return;
+  const ok = await confirmarAcao('Excluir este timbre?', 'Excluir timbre', 'Excluir');
+  if (!ok) return;
+
+  const snapshot = (APP_STATE.timbres || []).slice();
+  APP_STATE.timbres = snapshot.filter(function(t) { return t['ID Timbre'] !== idTimbre; });
+  renderizarTimbres();
+  mostrarToast('Timbre excluído', 'success');
+
   chamarApi('excluirTimbre', { idTimbre: idTimbre })
     .then(function(listaAtualizada) {
       APP_STATE.timbres = listaAtualizada;
       salvarCacheLocal();
       renderizarTimbres();
-      mostrarToast('Timbre excluído');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + (e && e.message ? e.message : e)); });
+    .catch(function(e) {
+      APP_STATE.timbres = snapshot;
+      renderizarTimbres();
+      mostrarToast('Erro: ' + (e && e.message ? e.message : e), 'error');
+    });
 }
 
 function renderizarTimbres() {
@@ -2715,9 +2794,18 @@ function enviarMusica(event) {
     });
 }
 
-function excluirMusica(btn) {
+async function excluirMusica(btn) {
   const id = btn.getAttribute('data-id');
-  if (!confirm('Excluir esta música do repertório?')) return;
+  const ok = await confirmarAcao('Excluir esta música do repertório?', 'Excluir música', 'Excluir');
+  if (!ok) return;
+
+  const snapshot = (APP_STATE.repertorio || []).slice();
+  APP_STATE.repertorio = snapshot.filter(function(m) { return m['ID Música'] !== id; });
+  atualizarFiltrosRepertorio();
+  renderizarRepertorio();
+  renderizarDashboardEvolucao();
+  mostrarToast('Música excluída', 'success');
+
   chamarApi('excluirMusicaRepertorio', { idMusica: id })
     .then(function(novaLista) {
       APP_STATE.repertorio = novaLista;
@@ -2725,9 +2813,14 @@ function excluirMusica(btn) {
       atualizarFiltrosRepertorio();
       renderizarRepertorio();
       renderizarDashboardEvolucao();
-      mostrarToast('Música excluída');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + (e && e.message ? e.message : e)); });
+    .catch(function(e) {
+      APP_STATE.repertorio = snapshot;
+      atualizarFiltrosRepertorio();
+      renderizarRepertorio();
+      renderizarDashboardEvolucao();
+      mostrarToast('Erro: ' + (e && e.message ? e.message : e), 'error');
+    });
 }
 
 function alterarStatusMusicaSelect(sel) {
@@ -2738,8 +2831,8 @@ function alterarStatusMusicaSelect(sel) {
   if (m) { m[colunaNome] = novoStatus; salvarCacheLocal(); renderizarDashboardEvolucao(); }
 
   chamarApi('atualizarStatusMusica', { idMusica: idMusica, colunaNome: colunaNome, novoStatus: novoStatus })
-    .then(function() { mostrarToast('Status atualizado'); })
-    .catch(function(e) { mostrarToast('Erro: ' + e.message); });
+    .then(function() { mostrarToast('Status atualizado', 'success'); })
+    .catch(function(e) { mostrarToast('Erro: ' + e.message, 'error'); });
 }
 
 function subirBpmAtualMusica(btn) {
@@ -2755,8 +2848,8 @@ function subirBpmAtualMusica(btn) {
   renderizarDashboardEvolucao();
 
   chamarApi('atualizarStatusMusica', { idMusica: idMusica, colunaNome: 'BPM Atual', novoStatus: String(novo) })
-    .then(function() { mostrarToast('BPM atual: ' + novo); })
-    .catch(function(e) { mostrarToast('Erro: ' + e.message); });
+    .then(function() { mostrarToast('BPM atual: ' + novo, 'success'); })
+    .catch(function(e) { mostrarToast('Erro: ' + e.message, 'error'); });
 }
 
 function praticarMusicaAgora(btn) {
@@ -2778,17 +2871,18 @@ function iniciarUploadCifra(btn) {
   input.click();
 }
 
-function removerCifra(btn) {
+async function removerCifra(btn) {
   const id = btn.getAttribute('data-id');
-  if (!confirm('Desvincular a cifra desta música?')) return;
+  const ok = await confirmarAcao('Desvincular a cifra desta música?', 'Remover cifra', 'Desvincular');
+  if (!ok) return;
   chamarApi('removerCifraMusica', { idMusica: id })
     .then(function(listaAtualizada) {
       APP_STATE.repertorio = listaAtualizada;
       salvarCacheLocal();
       renderizarRepertorio();
-      mostrarToast('Cifra removida');
+      mostrarToast('Cifra removida', 'success');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + (e && e.message ? e.message : e)); });
+    .catch(function(e) { mostrarToast('Erro: ' + (e && e.message ? e.message : e), 'error'); });
 }
 
 function processarUploadCifra(event) {
@@ -2885,8 +2979,32 @@ function definirTomRapidoMusica(sel) {
     .catch(function(e) { mostrarToast('Erro: ' + e.message); });
 }
 
+function alternarFiltrosRepertorio() {
+  const panel = document.getElementById('repFiltrosPanel');
+  if (!panel) return;
+  panel.classList.toggle('open');
+}
+
+function atualizarBadgeFiltrosRepertorio() {
+  const badge = document.getElementById('repFiltrosAtivosBadge');
+  if (!badge) return;
+  let ativos = 0;
+  const ids = ['filtroRepLista', 'filtroRepEstilo', 'filtroRepArtista', 'filtroRepStatus'];
+  ids.forEach(function(id) {
+    const el = document.getElementById(id);
+    if (el && el.value && el.value !== 'Todos' && el.value !== 'Todas') ativos++;
+  });
+  if (ativos > 0) {
+    badge.textContent = String(ativos);
+    badge.style.display = 'inline-flex';
+  } else {
+    badge.style.display = 'none';
+  }
+}
+
 function resetarLimiteRepertorio() {
   REPERTORIO_LIMITE = 50;
+  atualizarBadgeFiltrosRepertorio();
   renderizarRepertorio();
 }
 
@@ -3795,17 +3913,27 @@ function enviarAudioDrive(event) {
   reader.readAsDataURL(fonteAudio);
 }
 
-function excluirAudioSalvo(btn) {
+async function excluirAudioSalvo(btn) {
   const id = btn.getAttribute('data-id');
-  if (!confirm('Excluir este áudio da linha do tempo e enviar o arquivo do Drive para a lixeira?')) return;
+  const ok = await confirmarAcao('Excluir esta gravação da linha do tempo?', 'Excluir gravação', 'Excluir');
+  if (!ok) return;
+
+  const snapshot = (APP_STATE.audios || []).slice();
+  APP_STATE.audios = snapshot.filter(function(a) { return a['ID Áudio'] !== id; });
+  renderizarTimelineAudios();
+  mostrarToast('Gravação excluída', 'success');
+
   chamarApi('excluirAudio', { idAudio: id })
     .then(function(listaAtualizada) {
       APP_STATE.audios = listaAtualizada;
       salvarCacheLocal();
       renderizarTimelineAudios();
-      mostrarToast('Gravação excluída');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + e.message); });
+    .catch(function(e) {
+      APP_STATE.audios = snapshot;
+      renderizarTimelineAudios();
+      mostrarToast('Erro: ' + e.message, 'error');
+    });
 }
 
 let AUDIO_PLAYER_ABERTO_ID = null;
@@ -3950,18 +4078,30 @@ function enviarAulaBiblioteca(event) {
     });
 }
 
-function excluirAulaSalva(btn) {
+async function excluirAulaSalva(btn) {
   const id = btn.getAttribute('data-id');
-  if (!confirm('Excluir esta aula da Biblioteca de Estudos?')) return;
+  const ok = await confirmarAcao('Excluir esta aula da Biblioteca de Estudos?', 'Excluir aula', 'Excluir');
+  if (!ok) return;
+
+  const snapshot = (APP_STATE.biblioteca || []).slice();
+  APP_STATE.biblioteca = snapshot.filter(function(a) { return a['ID Aula'] !== id; });
+  renderizarEstudos();
+  renderizarDashboardEvolucao();
+  mostrarToast('Aula excluída', 'success');
+
   chamarApi('excluirAulaBiblioteca', { idAula: id })
     .then(function(novaLista) {
       APP_STATE.biblioteca = novaLista;
       salvarCacheLocal();
       renderizarEstudos();
       renderizarDashboardEvolucao();
-      mostrarToast('Aula excluída');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + e.message); });
+    .catch(function(e) {
+      APP_STATE.biblioteca = snapshot;
+      renderizarEstudos();
+      renderizarDashboardEvolucao();
+      mostrarToast('Erro: ' + e.message, 'error');
+    });
 }
 
 function treinarAulaAgora(btn) {
@@ -4528,18 +4668,30 @@ function editarDesafioDaLista(btn) {
   document.getElementById('cardGestaoDesafio').scrollIntoView({ behavior: 'smooth' });
 }
 
-function excluirDesafioDaLista(btn) {
-  const row = Number(btn.getAttribute('data-row'));
-  if (!confirm('Excluir este desafio mensal?')) return;
+async function excluirDesafioDaLista(btn) {
+  const row = String(btn.getAttribute('data-row') || '');
+  const ok = await confirmarAcao('Excluir este desafio mensal?', 'Excluir desafio', 'Excluir');
+  if (!ok) return;
+
+  const snapshot = (APP_STATE.desafios || []).slice();
+  APP_STATE.desafios = snapshot.filter(function(d) { return String(d._row) !== row; });
+  APP_STATE.desafioAtual = APP_STATE.desafios.length ? APP_STATE.desafios[APP_STATE.desafios.length - 1] : null;
+  renderizarTudo(false);
+  mostrarToast('Desafio excluído', 'success');
+
   chamarApi('excluirDesafioMensal', { rowIndex: row })
     .then(function(novaLista) {
       APP_STATE.desafios = novaLista;
       APP_STATE.desafioAtual = novaLista.length ? novaLista[novaLista.length - 1] : null;
       salvarCacheLocal();
       renderizarTudo(false);
-      mostrarToast('Desafio excluído');
     })
-    .catch(function(e) { mostrarToast('Erro: ' + e.message); });
+    .catch(function(e) {
+      APP_STATE.desafios = snapshot;
+      APP_STATE.desafioAtual = snapshot.length ? snapshot[snapshot.length - 1] : null;
+      renderizarTudo(false);
+      mostrarToast('Erro: ' + e.message, 'error');
+    });
 }
 
 function renderizarListaDesafiosGestao() {
@@ -4779,12 +4931,65 @@ function salvarInstrumentosGestao() {
     });
 }
 
-function mostrarToast(texto) {
+function mostrarToast(texto, tipo) {
   const el = document.getElementById('toastMsg');
-  el.textContent = texto;
+  if (!el) return;
+  const msg = String(texto || '');
+  let variante = tipo || '';
+  if (!variante) {
+    const low = msg.toLowerCase();
+    if (low.startsWith('erro') || low.startsWith('falha') || low.indexOf('não foi possível') !== -1) {
+      variante = 'error';
+    } else if (low.indexOf('offline') !== -1 || low.indexOf('sem conexão') !== -1 || low.indexOf('sem internet') !== -1) {
+      variante = 'warn';
+    } else if (low.indexOf('salvo') !== -1 || low.indexOf('salva') !== -1 || low.indexOf('atualizad') !== -1 || low.indexOf('excluíd') !== -1 || low.indexOf('concluíd') !== -1 || low.indexOf('sincronizad') !== -1) {
+      variante = 'success';
+    }
+  }
+  el.className = 'toast' + (variante ? ' toast-' + variante : '');
+  el.textContent = msg;
   el.style.display = 'block';
   clearTimeout(window.__toastTimer);
-  window.__toastTimer = setTimeout(function() { el.style.display = 'none'; }, 2600);
+  const duracao = variante === 'error' ? 3800 : 2700;
+  window.__toastTimer = setTimeout(function() { el.style.display = 'none'; }, duracao);
+}
+
+function confirmarAcao(mensagem, titulo, textoConfirmar) {
+  return new Promise(function(resolve) {
+    const modal = document.getElementById('confirmModal');
+    const titleEl = document.getElementById('confirmModalTitle');
+    const msgEl = document.getElementById('confirmModalMsg');
+    const btnOk = document.getElementById('confirmModalOk');
+    const btnCancel = document.getElementById('confirmModalCancel');
+    if (!modal || !btnOk || !btnCancel) {
+      resolve(window.confirm(mensagem));
+      return;
+    }
+
+    titleEl.textContent = titulo || 'Confirmar ação';
+    msgEl.textContent = mensagem || 'Deseja continuar?';
+    btnOk.textContent = textoConfirmar || 'Confirmar';
+    modal.classList.add('open');
+
+    function fechar(resultado) {
+      modal.classList.remove('open');
+      btnOk.removeEventListener('click', onOk);
+      btnCancel.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      document.removeEventListener('keydown', onKey);
+      resolve(resultado);
+    }
+
+    function onOk() { fechar(true); }
+    function onCancel() { fechar(false); }
+    function onBackdrop(e) { if (e.target === modal) fechar(false); }
+    function onKey(e) { if (e.key === 'Escape') fechar(false); }
+
+    btnOk.addEventListener('click', onOk);
+    btnCancel.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+    document.addEventListener('keydown', onKey);
+  });
 }
 
 

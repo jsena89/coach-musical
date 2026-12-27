@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>PalcoLab</title>
   <script>
     (function() {
@@ -144,10 +144,38 @@
       </div>
     </header>
 
+    <div id="offlineBanner" class="offline-banner" role="status" aria-live="polite" style="display:none;">
+      <span class="offline-dot" aria-hidden="true"></span>
+      <span>Modo offline — alterações no Diário serão sincronizadas quando a conexão voltar.</span>
+    </div>
+
     <main>
-      <div id="loadingScreen" class="loading-screen">
-        <div class="spinner"></div>
-        <p>Carregando dados...</p>
+      <div id="loadingScreen" class="loading-screen" aria-busy="true" aria-label="Carregando PalcoLab">
+        <div class="skeleton-stack">
+          <div class="skeleton-card skeleton-hero">
+            <div class="skeleton-line sm" style="width:32%;"></div>
+            <div class="skeleton-line lg" style="width:62%;"></div>
+            <div class="skeleton-line md" style="width:84%;"></div>
+            <div class="skeleton-row">
+              <div class="skeleton-pill"></div>
+              <div class="skeleton-pill"></div>
+              <div class="skeleton-pill"></div>
+            </div>
+          </div>
+          <div class="skeleton-grid-2">
+            <div class="skeleton-card">
+              <div class="skeleton-line sm" style="width:40%;"></div>
+              <div class="skeleton-line xl" style="width:55%;margin:16px auto;"></div>
+              <div class="skeleton-line md" style="width:75%;margin:0 auto;"></div>
+            </div>
+            <div class="skeleton-card">
+              <div class="skeleton-line sm" style="width:45%;"></div>
+              <div class="skeleton-line xl" style="width:50%;margin:16px auto;"></div>
+              <div class="skeleton-line md" style="width:80%;margin:0 auto;"></div>
+            </div>
+          </div>
+        </div>
+        <p class="skeleton-caption">Sincronizando estúdio...</p>
       </div>
 
     <!-- ==================== VIEW HOJE ==================== -->
@@ -236,35 +264,40 @@
               <button type="button" class="btn btn-sm" onclick="ajustarBpm(5)">+5</button>
             </div>
 
-            <label class="toggle-row">
-              <span>Gap Click (3 compassos ativos, 1 mudo)</span>
-              <input type="checkbox" id="metroGapToggle" onchange="alternarGapClick(this.checked)">
-            </label>
+            <details class="metro-advanced" id="metroAdvancedBox">
+              <summary>Opções avançadas (Gap Click, Rampa e Rudimentos)</summary>
+              <div class="metro-advanced-body">
+                <label class="toggle-row">
+                  <span>Gap Click (3 compassos ativos, 1 mudo)</span>
+                  <input type="checkbox" id="metroGapToggle" onchange="alternarGapClick(this.checked)">
+                </label>
 
-            <label class="toggle-row" style="margin-top:6px;">
-              <span>Rampa de BPM (aceleração gradual)</span>
-              <input type="checkbox" id="metroRampToggle" onchange="alternarRampaBpm(this.checked)">
-            </label>
+                <label class="toggle-row" style="margin-top:6px;">
+                  <span>Rampa de BPM (aceleração gradual)</span>
+                  <input type="checkbox" id="metroRampToggle" onchange="alternarRampaBpm(this.checked)">
+                </label>
 
-            <div class="metro-ramp-row" id="metroRampConfig" style="display:none;">
-              <label>+BPM <input type="number" id="metroRampPasso" min="1" max="20" value="2"></label>
-              <label>a cada <input type="number" id="metroRampCompassos" min="1" max="16" value="4"> comp.</label>
-              <label>máx <input type="number" id="metroRampMax" min="50" max="220" value="160"></label>
-            </div>
+                <div class="metro-ramp-row" id="metroRampConfig" style="display:none;">
+                  <label>+BPM <input type="number" id="metroRampPasso" min="1" max="20" value="2"></label>
+                  <label>a cada <input type="number" id="metroRampCompassos" min="1" max="16" value="4"> comp.</label>
+                  <label>máx <input type="number" id="metroRampMax" min="50" max="220" value="160"></label>
+                </div>
 
-            <div class="field" style="margin:8px 0 6px;">
-              <label for="metroRudimento">Rudimento de Bateria (baquetagem visual)</label>
-              <select id="metroRudimento" onchange="alterarRudimento()">
-                <option value="">Desativado</option>
-                <option value="single">Single Stroke — R L R L</option>
-                <option value="double">Double Stroke — R R L L</option>
-                <option value="paradiddle">Paradiddle — R L R R L R L L</option>
-                <option value="paradiddle_inv">Paradiddle Inverso — R L L R L R R L</option>
-                <option value="triplet_rll">Tercina — R L L</option>
-                <option value="triplet_rrl">Tercina — R R L</option>
-              </select>
-            </div>
-            <div class="rudiment-strip" id="metroRudimentStrip" style="display:none;"></div>
+                <div class="field" style="margin:8px 0 6px;">
+                  <label for="metroRudimento">Rudimento de Bateria (baquetagem visual)</label>
+                  <select id="metroRudimento" onchange="alterarRudimento()">
+                    <option value="">Desativado</option>
+                    <option value="single">Single Stroke — R L R L</option>
+                    <option value="double">Double Stroke — R R L L</option>
+                    <option value="paradiddle">Paradiddle — R L R R L R L L</option>
+                    <option value="paradiddle_inv">Paradiddle Inverso — R L L R L R R L</option>
+                    <option value="triplet_rll">Tercina — R L L</option>
+                    <option value="triplet_rrl">Tercina — R R L</option>
+                  </select>
+                </div>
+                <div class="rudiment-strip" id="metroRudimentStrip" style="display:none;"></div>
+              </div>
+            </details>
 
             <div class="btn-row">
               <button class="btn btn-primary" id="btnMetroToggle" onclick="alternarMetronomo()">Tocar</button>
@@ -493,11 +526,14 @@
             <span class="pill" id="repFiltradasBadge">0 músicas</span>
           </div>
 
-          <div class="field" style="margin-bottom:10px;">
+          <div class="rep-search-bar">
             <input type="text" id="filtroRepBusca" placeholder="Buscar por título, artista, estilo ou nota..." oninput="resetarLimiteRepertorio()">
+            <button type="button" class="btn btn-sm" id="btnToggleRepFiltros" onclick="alternarFiltrosRepertorio()">
+              Filtros <span class="pill" id="repFiltrosAtivosBadge" style="display:none;margin-left:4px;">0</span>
+            </button>
           </div>
 
-          <div class="form-grid-4" style="margin-bottom:14px;">
+          <div class="form-grid-4 rep-filters-panel" id="repFiltrosPanel">
             <div class="field" style="margin-bottom:0;">
               <label for="filtroRepLista">Lista</label>
               <select id="filtroRepLista" onchange="resetarLimiteRepertorio()"></select>
@@ -1345,9 +1381,42 @@
     </footer>
   </div>
 
-  <div class="toast" id="toastMsg">Salvo</div>
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação rápida mobile">
+    <button type="button" class="bottom-nav-btn active" data-view="view-hoje" data-title="Hoje" onclick="navegarMobile('view-hoje', 'navBtnHoje', this)">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15 15"></polyline></svg>
+      <span>Hoje</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="view-repertorio" data-title="Repertório" onclick="navegarMobile('view-repertorio', 'navBtnRepertorio', this)">
+      <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+      <span>Repertório</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="view-estudos" data-title="Estudos" onclick="navegarMobile('view-estudos', 'navBtnEstudos', this)">
+      <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+      <span>Estudos</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="view-ferramentas" data-title="Ferramentas" onclick="navegarMobile('view-ferramentas', 'navBtnFerramentas', this)">
+      <svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+      <span>Estúdio</span>
+    </button>
+    <button type="button" class="bottom-nav-btn" data-view="view-evolucao" data-title="Evolução" onclick="navegarMobile('view-evolucao', 'navBtnEvolucao', this)">
+      <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
+      <span>Evolução</span>
+    </button>
+  </nav>
 
-  <script src="./config.js"></script>
+  <div class="confirm-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+    <div class="confirm-card">
+      <h3 id="confirmModalTitle">Confirmar ação</h3>
+      <p id="confirmModalMsg"></p>
+      <div class="confirm-actions">
+        <button type="button" class="btn" id="confirmModalCancel">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="confirmModalOk">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toastMsg" role="status" aria-live="polite">Salvo</div>
+
   <script type="module" src="./firebase-client.js"></script>
   <script src="./app.js"></script>
 </body>
