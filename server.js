@@ -1,7 +1,8 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const admin = require('firebase-admin');
+const { initializeApp, getApps, getApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 
 const EMAIL_AUTORIZADO = 'jsena89@gmail.com';
@@ -47,10 +48,11 @@ const firebaseConfig = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')
 );
 
-const adminApp = admin.apps.length
-  ? admin.app()
-  : admin.initializeApp({ projectId: firebaseConfig.projectId });
+const adminApp = getApps().length
+  ? getApp()
+  : initializeApp({ projectId: firebaseConfig.projectId });
 
+const adminAuth = getAuth(adminApp);
 const db = getFirestore(adminApp, firebaseConfig.firestoreDatabaseId);
 const app = express();
 
@@ -76,7 +78,7 @@ async function verificarAuth(req, res, next) {
       logEvento('WARNING', 'auth_missing_token', { path: req.path, method: req.method });
       return res.status(401).json({ ok: false, error: 'Token de autenticação ausente.' });
     }
-    const decoded = await admin.auth().verifyIdToken(match[1].trim());
+    const decoded = await adminAuth.verifyIdToken(match[1].trim());
     const email = String(decoded.email || '').toLowerCase().trim();
     if (!decoded.email_verified || email !== EMAIL_AUTORIZADO) {
       logEvento('WARNING', 'auth_forbidden_account', { path: req.path, uid: decoded.uid || null });
