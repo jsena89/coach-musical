@@ -1015,6 +1015,18 @@ async function executarAcao(action, payload) {
       const ops = [];
       const resumo = { diario: 0, repertorio: 0, biblioteca: 0, timbres: 0, desafios: 0, plano: 0, instrumentos: 0 };
 
+      // Carrega registros existentes para preservar createdAt (imutável nas regras) e cifras já salvas
+      const [exDiarioList, exRepList, exDesList, exTimList] = await Promise.all([
+        listarColecaoUsuario('diario', uid),
+        listarColecaoUsuario('repertorio', uid),
+        listarColecaoUsuario('desafios', uid),
+        listarColecaoUsuario('timbres', uid)
+      ]);
+      const exDiario = {}; exDiarioList.forEach(function(d) { exDiario[d._id] = d; });
+      const exRep = {}; exRepList.forEach(function(d) { exRep[d._id] = d; });
+      const exDes = {}; exDesList.forEach(function(d) { exDes[d._id] = d; });
+      const exTim = {}; exTimList.forEach(function(d) { exTim[d._id] = d; });
+
       async function executarEmLotes(tarefas) {
         const TAM = 25;
         for (let i = 0; i < tarefas.length; i += TAM) {
@@ -1069,6 +1081,7 @@ async function executarAcao(action, payload) {
       if (Array.isArray(p.diario) && p.diario.length) {
         p.diario.forEach(function(item, idx) {
           const idSessao = String(item.idSessao || gerarId('SES-')).replace(/[\/]/g, '-').slice(0, 80);
+          const prev = exDiario[idSessao];
           resumo.diario++;
           ops.push(function() {
             return setDoc(doc(db, 'diario', idSessao), {
@@ -1083,7 +1096,7 @@ async function executarAcao(action, payload) {
               musicaOuApp: String(item.musicaOuApp || '').slice(0, 300),
               bpm: String(item.bpm || '').slice(0, 20),
               anotacoes: String(item.anotacoes || '').slice(0, 4000),
-              createdAt: agora + idx,
+              createdAt: (prev && typeof prev.createdAt === 'number') ? prev.createdAt : (agora + idx),
               updatedAt: agora
             });
           });
@@ -1095,6 +1108,7 @@ async function executarAcao(action, payload) {
           const titulo = String(m.titulo || '').trim();
           if (!titulo) return;
           const idMusica = String(m.idMusica || ('MUS-IMP-' + (idx + 1))).replace(/[\/]/g, '-').slice(0, 80);
+          const prev = exRep[idMusica];
           const autoLinks = gerarLinksMusica(titulo, m.artista);
           resumo.repertorio++;
           ops.push(function() {
@@ -1122,7 +1136,8 @@ async function executarAcao(action, payload) {
               linkCifraClub: String(m.linkCifraClub || autoLinks.cifraClub).slice(0, 1000),
               linkSpotify: String(m.linkSpotify || autoLinks.spotify).slice(0, 1000),
               linkYtMusic: String(m.linkYtMusic || autoLinks.ytMusic).slice(0, 1000),
-              createdAt: agora + idx,
+              cifraTexto: (prev && prev.cifraTexto) ? String(prev.cifraTexto).slice(0, 16000) : '',
+              createdAt: (prev && typeof prev.createdAt === 'number') ? prev.createdAt : (agora + idx),
               updatedAt: agora
             });
           });
@@ -1134,6 +1149,7 @@ async function executarAcao(action, payload) {
           const titulo = String(d.titulo || '').trim();
           if (!titulo) return;
           const idDesafio = String(d.idDesafio || ('DES-IMP-' + (idx + 1))).replace(/[\/]/g, '-').slice(0, 80);
+          const prev = exDes[idDesafio];
           resumo.desafios++;
           ops.push(function() {
             return setDoc(doc(db, 'desafios', idDesafio), {
@@ -1146,7 +1162,7 @@ async function executarAcao(action, payload) {
               status: String(d.status || 'Em andamento').slice(0, 40),
               idAudioFinal: String(d.idAudioFinal || '').slice(0, 80),
               aprendizados: String(d.aprendizados || '').slice(0, 4000),
-              createdAt: agora + idx,
+              createdAt: (prev && typeof prev.createdAt === 'number') ? prev.createdAt : (agora + idx),
               updatedAt: agora
             });
           });
@@ -1158,6 +1174,7 @@ async function executarAcao(action, payload) {
           const nome = String(t.nome || '').trim();
           if (!nome) return;
           const idTimbre = String(t.idTimbre || ('TIM-IMP-' + (idx + 1))).replace(/[\/]/g, '-').slice(0, 80);
+          const prev = exTim[idTimbre];
           resumo.timbres++;
           ops.push(function() {
             return setDoc(doc(db, 'timbres', idTimbre), {
@@ -1173,7 +1190,7 @@ async function executarAcao(action, payload) {
               estilo: String(t.estilo || '').slice(0, 80),
               observacoes: String(t.observacoes || '').slice(0, 2000),
               favorito: t.favorito === 'Sim' ? 'Sim' : 'Não',
-              createdAt: agora + idx,
+              createdAt: (prev && typeof prev.createdAt === 'number') ? prev.createdAt : (agora + idx),
               updatedAt: agora
             });
           });
