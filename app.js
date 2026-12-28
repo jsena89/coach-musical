@@ -6547,7 +6547,7 @@ async function importarPlanilhaXlsx(event) {
     const r = res && res.resumo ? res.resumo : {};
     statusEl.textContent = '✓ Importação concluída: ' + (r.repertorio || 0) + ' músicas, ' + (r.diario || 0) + ' práticas, ' + (r.plano || 0) + ' dias do plano, ' + (r.desafios || 0) + ' desafios.';
     mostrarToast('Planilha importada com sucesso!', 'success');
-    carregarDadosIniciais(false);
+    carregarDadosAplicativo();
   } catch (err) {
     statusEl.textContent = 'Erro ao importar: ' + (err && err.message ? err.message : String(err));
     mostrarToast('Erro ao importar planilha', 'error');
