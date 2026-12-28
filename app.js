@@ -1269,38 +1269,255 @@ function midiParaFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-function tocarNotaSynth(midi, startTime, duration, volume) {
+function criarBufferRuido(ctx, durSeg) {
+  const tam = Math.max(1, Math.floor(ctx.sampleRate * durSeg));
+  const buf = ctx.createBuffer(1, tam, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < tam; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+}
+
+function tocarPercussaoSynth(peca, startTime, acento, graceCount) {
+  garantirAudioCtx();
+  const ctx = AUDIO_CTX;
+  const t0 = startTime || ctx.currentTime;
+  const ganhoBase = acento ? 0.34 : 0.2;
+
+  if (graceCount && graceCount > 0) {
+    for (let g = 0; g < graceCount; g++) {
+      const tg = Math.max(ctx.currentTime, t0 - (graceCount - g) * 0.032);
+      tocarPercussaoSynth(peca, tg, false, 0);
+    }
+  }
+
+  if (peca === 'kick') {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(148, t0);
+    osc.frequency.exponentialRampToValueAtTime(42, t0 + 0.13);
+    g.gain.setValueAtTime(ganhoBase * 1.3, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+    osc.connect(g); g.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0 + 0.19);
+    return;
+  }
+
+  if (peca === 'hihat') {
+    const src = ctx.createBufferSource();
+    src.buffer = criarBufferRuido(ctx, 0.08);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(7500, t0);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(ganhoBase * 0.65, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.065);
+    src.connect(hp); hp.connect(g); g.connect(ctx.destination);
+    src.start(t0); src.stop(t0 + 0.08);
+    return;
+  }
+
+  // Caixa (snare) — corpo tonal + esteira filtrada
+  const noise = ctx.createBufferSource();
+  noise.buffer = criarBufferRuido(ctx, 0.18);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(acento ? 2400 : 1850, t0);
+  bp.Q.setValueAtTime(0.9, t0);
+  const ng = ctx.createGain();
+  ng.gain.setValueAtTime(ganhoBase * 0.9, t0);
+  ng.gain.exponentialRampToValueAtTime(0.001, t0 + (acento ? 0.16 : 0.11));
+  noise.connect(bp); bp.connect(ng); ng.connect(ctx.destination);
+  noise.start(t0); noise.stop(t0 + 0.17);
+
+  const body = ctx.createOscillator();
+  const bg = ctx.createGain();
+  body.type = 'triangle';
+  body.frequency.setValueAtTime(acento ? 210 : 185, t0);
+  body.frequency.exponentialRampToValueAtTime(125, t0 + 0.08);
+  bg.gain.setValueAtTime(ganhoBase * 0.7, t0);
+  bg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+  body.connect(bg); bg.connect(ctx.destination);
+  body.start(t0); body.stop(t0 + 0.1);
+}
+
+function tocarNotaSynth(midi, startTime, duration, volume, instrumento) {
   garantirAudioCtx();
   const ctx = AUDIO_CTX;
   const t0 = startTime || ctx.currentTime;
   const dur = duration || 0.45;
   const vol = volume || 0.2;
-
-  const osc = ctx.createOscillator();
-  const osc2 = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = 'triangle';
-  osc2.type = 'sine';
+  const inst = String(instrumento || 'Piano').toLowerCase();
   const freq = midiParaFreq(midi);
-  osc.frequency.setValueAtTime(freq, t0);
+
+  if (inst.indexOf('bateria') !== -1) {
+    tocarPercussaoSynth('snare', t0, true, 0);
+    return;
+  }
+
+  const master = ctx.createGain();
+  master.connect(ctx.destination);
+
+  if (inst.indexOf('baixo') !== -1) {
+    const f = midiParaFreq(midi - 12);
+    const osc = ctx.createOscillator();
+    const sub = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    osc.type = 'triangle'; sub.type = 'sine';
+    osc.frequency.setValueAtTime(f, t0);
+    sub.frequency.setValueAtTime(f * 0.5, t0);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(520, t0);
+    lp.frequency.exponentialRampToValueAtTime(180, t0 + dur);
+    master.gain.setValueAtTime(0.001, t0);
+    master.gain.linearRampToValueAtTime(vol * 1.25, t0 + 0.012);
+    master.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    osc.connect(lp); sub.connect(lp); lp.connect(master);
+    osc.start(t0); sub.start(t0);
+    osc.stop(t0 + dur + 0.03); sub.stop(t0 + dur + 0.03);
+    return;
+  }
+
+  if (inst.indexOf('guitarra') !== -1) {
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    osc1.type = 'sawtooth'; osc2.type = 'triangle';
+    osc1.frequency.setValueAtTime(freq, t0);
+    osc2.frequency.setValueAtTime(freq * 1.003, t0);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(Math.min(4800, freq * 7), t0);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 1.8), t0 + dur);
+    lp.Q.setValueAtTime(1.8, t0);
+    master.gain.setValueAtTime(0.001, t0);
+    master.gain.linearRampToValueAtTime(vol * 0.85, t0 + 0.008);
+    master.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    osc1.connect(lp); osc2.connect(lp); lp.connect(master);
+    osc1.start(t0); osc2.start(t0);
+    osc1.stop(t0 + dur + 0.03); osc2.stop(t0 + dur + 0.03);
+    return;
+  }
+
+  if (inst.indexOf('violão') !== -1 || inst.indexOf('violao') !== -1 || inst.indexOf('ukulele') !== -1) {
+    const ehUke = inst.indexOf('ukulele') !== -1;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    osc1.type = 'triangle'; osc2.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, t0);
+    osc2.frequency.setValueAtTime(freq * 2, t0);
+    const g2 = ctx.createGain();
+    g2.gain.setValueAtTime(ehUke ? 0.35 : 0.22, t0);
+    g2.gain.exponentialRampToValueAtTime(0.01, t0 + dur * 0.55);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(ehUke ? 3600 : 2800, t0);
+    lp.frequency.exponentialRampToValueAtTime(ehUke ? 900 : 620, t0 + dur);
+    // Ataque de palheta/dedilhado
+    const pluck = ctx.createBufferSource();
+    pluck.buffer = criarBufferRuido(ctx, 0.025);
+    const pg = ctx.createGain();
+    pg.gain.setValueAtTime(vol * 0.28, t0);
+    pg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.02);
+    pluck.connect(lp);
+    master.gain.setValueAtTime(0.001, t0);
+    master.gain.linearRampToValueAtTime(vol * 1.05, t0 + 0.007);
+    master.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    osc1.connect(lp); osc2.connect(g2); g2.connect(lp); lp.connect(master);
+    pluck.start(t0); osc1.start(t0); osc2.start(t0);
+    pluck.stop(t0 + 0.025); osc1.stop(t0 + dur + 0.03); osc2.stop(t0 + dur + 0.03);
+    return;
+  }
+
+  if (inst.indexOf('kalimba') !== -1) {
+    const osc = ctx.createOscillator();
+    const bell = ctx.createOscillator();
+    const bg = ctx.createGain();
+    osc.type = 'sine'; bell.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t0);
+    bell.frequency.setValueAtTime(freq * 2.756, t0);
+    bg.gain.setValueAtTime(0.18, t0);
+    bg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+    master.gain.setValueAtTime(0.001, t0);
+    master.gain.linearRampToValueAtTime(vol * 1.1, t0 + 0.005);
+    master.gain.exponentialRampToValueAtTime(0.0008, t0 + dur * 1.2);
+    osc.connect(master); bell.connect(bg); bg.connect(master);
+    osc.start(t0); bell.start(t0);
+    osc.stop(t0 + dur * 1.25); bell.stop(t0 + 0.11);
+    return;
+  }
+
+  if (inst.indexOf('voz') !== -1) {
+    const osc = ctx.createOscillator();
+    const vib = ctx.createOscillator();
+    const vibG = ctx.createGain();
+    const bp = ctx.createBiquadFilter();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, t0);
+    vib.frequency.setValueAtTime(5.4, t0);
+    vibG.gain.setValueAtTime(3.2, t0);
+    vib.connect(vibG); vibG.connect(osc.frequency);
+    bp.type = 'lowpass';
+    bp.frequency.setValueAtTime(1400, t0);
+    master.gain.setValueAtTime(0.001, t0);
+    master.gain.linearRampToValueAtTime(vol * 0.7, t0 + 0.06);
+    master.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+    osc.connect(bp); bp.connect(master);
+    osc.start(t0); vib.start(t0);
+    osc.stop(t0 + dur + 0.03); vib.stop(t0 + dur + 0.03);
+    return;
+  }
+
+  // Piano acústico/elétrico (padrão) — harmônicos com ataque de martelo
+  const osc1 = ctx.createOscillator();
+  const osc2 = ctx.createOscillator();
+  const osc3 = ctx.createOscillator();
+  const g2 = ctx.createGain();
+  const g3 = ctx.createGain();
+  osc1.type = 'triangle'; osc2.type = 'sine'; osc3.type = 'sine';
+  osc1.frequency.setValueAtTime(freq, t0);
   osc2.frequency.setValueAtTime(freq * 2, t0);
+  osc3.frequency.setValueAtTime(freq * 3, t0);
+  g2.gain.setValueAtTime(0.24, t0);
+  g2.gain.exponentialRampToValueAtTime(0.02, t0 + dur * 0.7);
+  g3.gain.setValueAtTime(0.09, t0);
+  g3.gain.exponentialRampToValueAtTime(0.005, t0 + dur * 0.4);
+  master.gain.setValueAtTime(0.001, t0);
+  master.gain.linearRampToValueAtTime(vol * 1.1, t0 + 0.01);
+  master.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+  osc1.connect(master);
+  osc2.connect(g2); g2.connect(master);
+  osc3.connect(g3); g3.connect(master);
+  osc1.start(t0); osc2.start(t0); osc3.start(t0);
+  osc1.stop(t0 + dur + 0.03); osc2.stop(t0 + dur + 0.03); osc3.stop(t0 + dur + 0.03);
+}
 
-  const gain2 = ctx.createGain();
-  gain2.gain.setValueAtTime(0.08, t0);
+let LESSON_PLAY_TIMERS = [];
 
-  gain.gain.setValueAtTime(0.001, t0);
-  gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0008, t0 + dur);
+function limparDestaquesAula(idAula) {
+  LESSON_PLAY_TIMERS.forEach(function(t) { clearTimeout(t); });
+  LESSON_PLAY_TIMERS = [];
+  const box = idAula ? document.querySelector('.svg-box[data-aula-id="' + idAula + '"]') : document;
+  if (!box) return;
+  box.querySelectorAll('.svg-note-playing').forEach(function(el) {
+    el.classList.remove('svg-note-playing');
+  });
+}
 
-  osc.connect(gain);
-  osc2.connect(gain2);
-  gain2.connect(gain);
-  gain.connect(ctx.destination);
-
-  osc.start(t0);
-  osc2.start(t0);
-  osc.stop(t0 + dur + 0.02);
-  osc2.stop(t0 + dur + 0.02);
+function acenderNotasAula(idAula, stepIdx, midiPc, durMs) {
+  const box = document.querySelector('.svg-box[data-aula-id="' + idAula + '"]');
+  if (!box) return;
+  const alvos = [];
+  if (stepIdx !== null && stepIdx !== undefined) {
+    box.querySelectorAll('[data-step-idx="' + stepIdx + '"]').forEach(function(el) { alvos.push(el); });
+  }
+  if (midiPc !== null && midiPc !== undefined) {
+    box.querySelectorAll('[data-midi-pc="' + midiPc + '"]').forEach(function(el) { alvos.push(el); });
+  }
+  alvos.forEach(function(el) { el.classList.add('svg-note-playing'); });
+  const offTimer = setTimeout(function() {
+    alvos.forEach(function(el) { el.classList.remove('svg-note-playing'); });
+  }, durMs || 260);
+  LESSON_PLAY_TIMERS.push(offTimer);
 }
 
 function ouvirDiagramaAula(idAula) {
@@ -1309,28 +1526,63 @@ function ouvirDiagramaAula(idAula) {
   let cfg = null;
   try { cfg = JSON.parse(aula['Dados SVG JSON']); } catch (e) { return; }
 
+  limparDestaquesAula(idAula);
   garantirAudioCtx();
+  const instrumento = aula['Instrumento'] || 'Piano';
+  const now = AUDIO_CTX.currentTime + 0.05;
+
+  // Partitura rítmica de Bateria (rudimentos)
+  if (aula['Tipo Visual SVG'] === 'Partitura Bateria' && Array.isArray(cfg.steps)) {
+    const bpm = Math.max(50, Math.min(180, Number(aula['BPM Sugerido']) || 80));
+    const stepSec = (60 / bpm) / 2;
+    const accents = Array.isArray(cfg.accents) ? cfg.accents : [];
+    cfg.steps.forEach(function(step, idx) {
+      const s = String(step);
+      const graceCount = s.startsWith('ll') || s.startsWith('rr') ? 2 : (s.startsWith('l') || s.startsWith('r') ? 1 : 0);
+      const isAcc = accents.indexOf(idx) !== -1;
+      tocarPercussaoSynth('snare', now + idx * stepSec, isAcc, graceCount);
+      const tOn = setTimeout(function() {
+        acenderNotasAula(idAula, idx, null, Math.max(140, Math.round(stepSec * 820)));
+      }, Math.round(idx * stepSec * 1000) + 40);
+      LESSON_PLAY_TIMERS.push(tOn);
+    });
+    return;
+  }
+
   const rootAtual = TONALIDADE_POR_AULA[idAula] || cfg.defaultRoot || 'C';
   const rootIdx = NOTAS_CROMATICAS.indexOf(rootAtual);
-  const baseMidi = 60 + (rootIdx >= 0 ? rootIdx : 0);
+  const baseOct = instrumento === 'Baixo' ? 48 : (instrumento === 'Guitarra' || instrumento === 'Violão' ? 52 : 60);
+  const baseMidi = baseOct + (rootIdx >= 0 ? rootIdx : 0);
   const intervals = cfg.intervals || [0, 4, 7];
-  const now = AUDIO_CTX.currentTime + 0.05;
 
   const ehAcorde = intervals.length <= 4 && String(aula['Categoria']).toLowerCase().indexOf('escala') === -1;
   if (ehAcorde) {
     intervals.forEach(function(iv, i) {
-      tocarNotaSynth(baseMidi + iv, now + i * 0.09, 1.1, 0.16);
+      const midi = baseMidi + iv;
+      const pc = ((midi % 12) + 12) % 12;
+      tocarNotaSynth(midi, now + i * 0.14, 1.05, 0.18, instrumento);
+      LESSON_PLAY_TIMERS.push(setTimeout(function() {
+        acenderNotasAula(idAula, i, pc, 360);
+      }, Math.round(i * 140) + 40));
     });
-    setTimeout(function() {
+    LESSON_PLAY_TIMERS.push(setTimeout(function() {
       const t2 = AUDIO_CTX.currentTime + 0.05;
-      intervals.forEach(function(iv) {
-        tocarNotaSynth(baseMidi + iv, t2, 1.0, 0.14);
+      intervals.forEach(function(iv, i) {
+        const midi = baseMidi + iv;
+        const pc = ((midi % 12) + 12) % 12;
+        tocarNotaSynth(midi, t2, 1.0, 0.15, instrumento);
+        acenderNotasAula(idAula, i, pc, 750);
       });
-    }, 520);
+    }, Math.round(intervals.length * 140) + 320));
   } else {
     const seq = intervals.concat([12]);
     seq.forEach(function(iv, i) {
-      tocarNotaSynth(baseMidi + iv, now + i * 0.24, 0.36, 0.18);
+      const midi = baseMidi + iv;
+      const pc = ((midi % 12) + 12) % 12;
+      tocarNotaSynth(midi, now + i * 0.28, 0.42, 0.2, instrumento);
+      LESSON_PLAY_TIMERS.push(setTimeout(function() {
+        acenderNotasAula(idAula, i, pc, 240);
+      }, Math.round(i * 280) + 40));
     });
   }
 }
@@ -1456,8 +1708,17 @@ const RUDIMENTOS_BATERIA = {
   double: ['R', 'R', 'L', 'L'],
   paradiddle: ['R', 'L', 'R', 'R', 'L', 'R', 'L', 'L'],
   paradiddle_inv: ['R', 'L', 'L', 'R', 'L', 'R', 'R', 'L'],
+  double_paradiddle: ['R', 'L', 'R', 'L', 'R', 'R', 'L', 'R', 'L', 'R', 'L', 'L'],
+  triple_paradiddle: ['R', 'L', 'R', 'L', 'R', 'L', 'R', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'L', 'L'],
+  paradiddle_diddle: ['R', 'L', 'R', 'R', 'L', 'L'],
+  flam: ['lR', 'rL', 'lR', 'rL'],
+  flam_tap: ['lR', 'R', 'rL', 'L'],
+  flam_accent: ['lR', 'L', 'R', 'rL', 'R', 'L'],
+  drag: ['llR', 'rrL', 'llR', 'rrL'],
+  five_stroke: ['R', 'R', 'L', 'L', 'R', 'L', 'L', 'R', 'R', 'L'],
   triplet_rll: ['R', 'L', 'L'],
-  triplet_rrl: ['R', 'R', 'L']
+  triplet_rrl: ['R', 'R', 'L'],
+  swiss_triplet: ['lR', 'R', 'L']
 };
 
 function renderizarRudimento() {
@@ -1471,7 +1732,8 @@ function renderizarRudimento() {
   }
   strip.style.display = 'flex';
   strip.innerHTML = padrao.map(function(hand, idx) {
-    return '<span class="rud-step ' + (hand === 'R' ? 'hand-r' : 'hand-l') + '" data-rud-idx="' + idx + '">' + hand + '</span>';
+    const maoPrincipal = hand.slice(-1) === 'R' ? 'hand-r' : 'hand-l';
+    return '<span class="rud-step ' + maoPrincipal + '" data-rud-idx="' + idx + '">' + esc(hand) + '</span>';
   }).join('');
 }
 
@@ -1479,7 +1741,8 @@ function alterarRudimento() {
   const sel = document.getElementById('metroRudimento');
   METRO_RUDIMENTO = sel ? sel.value : '';
   METRO_STEP_COUNT = 0;
-  if (METRO_RUDIMENTO === 'triplet_rll' || METRO_RUDIMENTO === 'triplet_rrl') {
+  const ehTercina = ['triplet_rll', 'triplet_rrl', 'flam_accent', 'swiss_triplet', 'double_paradiddle', 'paradiddle_diddle'].indexOf(METRO_RUDIMENTO) !== -1;
+  if (ehTercina) {
     const subSel = document.getElementById('metroSubdiv');
     if (subSel) subSel.value = '3';
     METRO_SUBDIV = 3;
@@ -2725,6 +2988,8 @@ function editarMusicaSalva(btn) {
   document.getElementById('musLinkYtMusic').value = m['Link YT Music'] || '';
   document.getElementById('musRef').value = m['Link Referência'] || '';
   document.getElementById('musNotas').value = m['Notas de Arranjo'] || '';
+  const elCifra = document.getElementById('musCifraTexto');
+  if (elCifra) elCifra.value = m['Cifra Texto'] || '';
 
   document.getElementById('drawerMusica').classList.add('open');
   document.getElementById('btnToggleMusicaDrawer').textContent = 'Fechar';
@@ -2757,6 +3022,7 @@ function enviarMusica(event) {
     listaRep = document.getElementById('musListaNova').value.trim() || 'Personalizada';
   }
 
+  const elCifra = document.getElementById('musCifraTexto');
   const payload = {
     idMusica: document.getElementById('musIdEdit').value,
     titulo: document.getElementById('musTitulo').value.trim(),
@@ -2772,7 +3038,8 @@ function enviarMusica(event) {
     linkSpotify: document.getElementById('musLinkSpotify').value.trim(),
     linkYtMusic: document.getElementById('musLinkYtMusic').value.trim(),
     linkRef: document.getElementById('musRef').value.trim(),
-    notas: document.getElementById('musNotas').value.trim()
+    notas: document.getElementById('musNotas').value.trim(),
+    cifraTexto: elCifra ? elCifra.value : ''
   };
 
   chamarApi('salvarMusicaRepertorio', payload)
@@ -3172,7 +3439,8 @@ function renderizarRepertorio() {
       detalheHtml =
         '<div class="compact-detail">' +
           '<div class="quick-links-bar">' +
-            (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-xs">Abrir Cifra</a>' : '') +
+            '<button type="button" class="btn btn-primary btn-xs" onclick="abrirModalCifra(\'' + esc(id) + '\')">📄 ' + (m['Cifra Texto'] ? 'Ver Cifra' : '+ Colar Cifra') + '</button>' +
+            (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Cifra Club</a>' : '') +
             (hrefCcBusca ? '<a href="' + esc(hrefCcBusca) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Buscar Cifra</a>' : '') +
             (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Spotify</a>' : '') +
             (hrefYt ? '<a href="' + esc(hrefYt) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">YT Music</a>' : '') +
@@ -3210,6 +3478,7 @@ function renderizarRepertorio() {
   }).join('');
 
   container.innerHTML = '<div class="compact-list">' + rowsHtml + '</div>';
+  if (typeof renderizarSetlistsSalvos === 'function') renderizarSetlistsSalvos();
 
   if (filtradas.length > visiveis.length) {
     const restantes = filtradas.length - visiveis.length;
@@ -3231,13 +3500,15 @@ let STAGE_IDX = 0;
 let STAGE_INICIO_MS = 0;
 let STAGE_MUSICAS_VISTAS = {};
 
-function abrirModoEnsaio() {
-  const base = (REPERTORIO_FILTRADO_ATUAL && REPERTORIO_FILTRADO_ATUAL.length)
-    ? REPERTORIO_FILTRADO_ATUAL.slice()
-    : (APP_STATE && APP_STATE.repertorio ? APP_STATE.repertorio.slice() : []);
+function abrirModoEnsaio(listaPersonalizada) {
+  const base = (Array.isArray(listaPersonalizada) && listaPersonalizada.length)
+    ? listaPersonalizada.slice()
+    : ((REPERTORIO_FILTRADO_ATUAL && REPERTORIO_FILTRADO_ATUAL.length)
+      ? REPERTORIO_FILTRADO_ATUAL.slice()
+      : (APP_STATE && APP_STATE.repertorio ? APP_STATE.repertorio.slice() : []));
 
   if (!base.length) {
-    mostrarToast('Nenhuma música disponível no filtro atual para o Modo Ensaio');
+    mostrarToast('Nenhuma música disponível para o Modo Ensaio', 'warn');
     return;
   }
 
@@ -3496,8 +3767,12 @@ function renderizarSlideEnsaio() {
         (m['Notas de Arranjo']
           ? '<div class="stage-notes"><div class="label" style="margin-bottom:6px;">Notas de Arranjo</div><p>' + esc(m['Notas de Arranjo']) + '</p></div>'
           : '') +
+        (m['Cifra Texto']
+          ? '<div class="stage-cifra-box">' + destacarAcordesHtml(m['Cifra Texto']) + '</div>'
+          : '') +
         '<div class="stage-links">' +
-          (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary stage-link-btn">Abrir Cifra Club</a>' : '') +
+          '<button type="button" class="btn btn-primary stage-link-btn" onclick="abrirModalCifra(\'' + esc(m['ID Música']) + '\')">📄 ' + (m['Cifra Texto'] ? 'Transpor / Rolagem' : '+ Colar Cifra na tela') + '</button>' +
+          (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Cifra Club</a>' : '') +
           (hrefPdf ? '<a href="' + esc(hrefPdf) + '" target="_blank" rel="noopener noreferrer" class="btn btn-ok stage-link-btn">Cifra PDF (Drive)</a>' : '') +
           (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Spotify</a>' : '') +
           (hrefYt ? '<a href="' + esc(hrefYt) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">YT Music</a>' : '') +
@@ -3527,15 +3802,31 @@ document.addEventListener('keydown', function(ev) {
   }
 });
 
-// ==================== COACH GEMINI ====================
+// ==================== LAB.IA (GEMINI) ====================
 function atualizarStatusGeminiUI() {
   const ok = Boolean(APP_STATE && APP_STATE.geminiConfigurada);
-  const modelo = (APP_STATE && APP_STATE.configuracoes && APP_STATE.configuracoes['GEMINI_MODEL']) || 'gemini-2.5-flash';
-  document.getElementById('inputGeminiModel').value = modelo;
-  document.getElementById('statusGeminiTexto').textContent = ok
-    ? 'Conectado (' + modelo + ')'
-    : 'Chave da API não configurada.';
-  if (!ok) document.getElementById('boxChaveGemini').style.display = 'block';
+  const viaEnv = Boolean(APP_STATE && APP_STATE.geminiViaEnv);
+  const sel = document.getElementById('inputGeminiModel');
+  const modeloSalvo = (APP_STATE && APP_STATE.configuracoes && APP_STATE.configuracoes['GEMINI_MODEL']) || 'gemini-3.8-flash';
+  if (sel) {
+    const existeOpt = Array.from(sel.options).some(function(o) { return o.value === modeloSalvo; });
+    sel.value = existeOpt ? modeloSalvo : 'gemini-3.8-flash';
+  }
+  const modeloAtual = sel ? sel.value : modeloSalvo;
+  const statusEl = document.getElementById('statusGeminiTexto');
+  const btnToggle = document.getElementById('btnToggleApiGemini');
+  const box = document.getElementById('boxChaveGemini');
+  if (statusEl) {
+    statusEl.textContent = ok
+      ? ('✓ Chave Gemini ativa' + (viaEnv ? ' (servidor)' : ' na nuvem') + ' • ' + modeloAtual)
+      : 'Informe sua chave da API Gemini uma única vez para ativar o Lab.IA.';
+  }
+  if (btnToggle) {
+    btnToggle.textContent = ok ? 'Alterar chave' : 'Configurar chave';
+  }
+  if (box) {
+    box.style.display = ok ? 'none' : 'block';
+  }
 }
 
 function alternarCaixaChaveGemini() {
@@ -3543,41 +3834,54 @@ function alternarCaixaChaveGemini() {
   box.style.display = box.style.display === 'none' ? 'block' : 'none';
 }
 
+function salvarModeloGeminiRapido() {
+  const sel = document.getElementById('inputGeminiModel');
+  if (!sel) return;
+  const modelo = sel.value || 'gemini-3.8-flash';
+  if (APP_STATE && APP_STATE.configuracoes) {
+    APP_STATE.configuracoes['GEMINI_MODEL'] = modelo;
+    salvarCacheLocal();
+  }
+  atualizarStatusGeminiUI();
+  chamarApi('salvarModeloGemini', { modelo: modelo })
+    .then(function(resMod) {
+      if (APP_STATE && APP_STATE.configuracoes) APP_STATE.configuracoes['GEMINI_MODEL'] = resMod.modelo;
+      salvarCacheLocal();
+      atualizarStatusGeminiUI();
+      mostrarToast('Modelo Lab.IA alterado para ' + resMod.modelo, 'success');
+    })
+    .catch(function(e) {
+      mostrarToast('Erro ao salvar modelo: ' + e.message, 'error');
+    });
+}
+
 function salvarConfigApiGemini() {
   const btn = document.getElementById('btnSalvarChaveGemini');
   const key = document.getElementById('inputGeminiKey').value.trim();
-  const modelo = document.getElementById('inputGeminiModel').value.trim() || 'gemini-2.5-flash';
+  const modelo = (document.getElementById('inputGeminiModel') && document.getElementById('inputGeminiModel').value) || 'gemini-3.8-flash';
+  if (!key) {
+    mostrarToast('Cole sua chave da API Gemini antes de salvar.', 'warn');
+    return;
+  }
   btn.disabled = true; btn.textContent = 'Salvando...';
 
-  chamarApi('salvarModeloGemini', { modelo: modelo })
+  chamarApi('salvarChaveGemini', { apiKey: key })
+    .then(function(resKey) {
+      APP_STATE.geminiConfigurada = Boolean(resKey && resKey.configurada);
+      return chamarApi('salvarModeloGemini', { modelo: modelo });
+    })
     .then(function(resMod) {
       APP_STATE.configuracoes['GEMINI_MODEL'] = resMod.modelo;
-      if (key) {
-        chamarApi('salvarChaveGemini', { apiKey: key })
-          .then(function(resKey) {
-            APP_STATE.geminiConfigurada = resKey.configurada;
-            salvarCacheLocal();
-            document.getElementById('inputGeminiKey').value = '';
-            document.getElementById('boxChaveGemini').style.display = 'none';
-            atualizarStatusGeminiUI();
-            btn.disabled = false; btn.textContent = 'Salvar configuração';
-            mostrarToast('Configuração da API salva');
-          })
-          .catch(function(e) {
-            btn.disabled = false; btn.textContent = 'Salvar configuração';
-            mostrarToast('Erro: ' + e.message);
-          });
-      } else {
-        salvarCacheLocal();
-        document.getElementById('boxChaveGemini').style.display = 'none';
-        atualizarStatusGeminiUI();
-        btn.disabled = false; btn.textContent = 'Salvar configuração';
-        mostrarToast('Modelo atualizado para ' + resMod.modelo);
-      }
+      salvarCacheLocal();
+      document.getElementById('inputGeminiKey').value = '';
+      document.getElementById('boxChaveGemini').style.display = 'none';
+      atualizarStatusGeminiUI();
+      btn.disabled = false; btn.textContent = 'Salvar chave';
+      mostrarToast('Chave Gemini salva na nuvem! Não será pedida novamente.', 'success');
     })
     .catch(function(e) {
-      btn.disabled = false; btn.textContent = 'Salvar configuração';
-      mostrarToast('Erro: ' + e.message);
+      btn.disabled = false; btn.textContent = 'Salvar chave';
+      mostrarToast('Erro: ' + e.message, 'error');
     });
 }
 
@@ -3590,6 +3894,7 @@ function perguntarAoCoach() {
   if (!pergunta) { mostrarToast('Informe uma solicitação'); return; }
 
   const btn = document.getElementById('btnPerguntarCoach');
+  const modeloSel = (document.getElementById('inputGeminiModel') && document.getElementById('inputGeminiModel').value) || 'gemini-3.8-flash';
   btn.disabled = true; btn.textContent = 'Processando...';
   document.getElementById('coachThinkingBox').style.display = 'block';
   document.getElementById('coachResultadoBox').innerHTML = '';
@@ -3597,6 +3902,7 @@ function perguntarAoCoach() {
   chamarApi('consultarCoachGemini', {
       instrumento: document.getElementById('coachInst').value,
       nivel: document.getElementById('coachNivel').value,
+      modelo: modeloSel,
       pergunta: pergunta
     })
     .then(function(res) {
@@ -4216,31 +4522,103 @@ function alterarTonalidadeAula(btn) {
   renderizarEstudos();
 }
 
+const MODO_NOTACAO_POR_AULA = {};
+
+function alterarModoNotacaoAula(idAula, modo) {
+  MODO_NOTACAO_POR_AULA[idAula] = modo;
+  renderizarEstudos();
+}
+
 function montarBlocoSvg(aula) {
   let cfg = null;
   try { cfg = JSON.parse(aula['Dados SVG JSON']); } catch (e) { return ''; }
 
   const id = aula['ID Aula'];
+  const tipo = aula['Tipo Visual SVG'];
+  const instrumento = aula['Instrumento'] || 'Piano';
+
+  // Partitura rítmica de Bateria (Rudimentos)
+  if (tipo === 'Partitura Bateria' && Array.isArray(cfg.steps)) {
+    const svgBat = desenharPartituraBateriaSvg(cfg.steps, cfg.accents || []);
+    return '<div class="svg-box" data-aula-id="' + esc(id) + '">' +
+      '<div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;">' +
+        '<strong style="font-size:13px;color:var(--accent);">🥁 Partitura Rítmica — ' + esc(cfg.label || aula['Título']) + '</strong>' +
+        '<button type="button" class="btn btn-primary btn-xs" onclick="ouvirDiagramaAula(\'' + esc(id) + '\')">🔊 Ouvir rudimento</button>' +
+      '</div>' +
+      svgBat +
+      '<p style="font-size:11px;margin-top:8px;">Amarelo: Acento (&gt;) • l/r minúsculo: nota de apoio (Flam/Drag) • Verde ao tocar</p>' +
+    '</div>';
+  }
+
   const rootAtual = TONALIDADE_POR_AULA[id] || cfg.defaultRoot || 'C';
   const rootIndex = NOTAS_CROMATICAS.indexOf(rootAtual);
-  const notasAlvo = cfg.intervals.map(function(i) { return (rootIndex + i) % 12; });
+  const intervals = Array.isArray(cfg.intervals) ? cfg.intervals : [0, 4, 7];
+  const notasAlvo = intervals.map(function(i) { return (rootIndex + i) % 12; });
+
+  const ehAcorde = intervals.length <= 4 && String(aula['Categoria']).toLowerCase().indexOf('escala') === -1;
+  const baseOct = instrumento === 'Baixo' ? 48 : (instrumento === 'Guitarra' || instrumento === 'Violão' ? 52 : 60);
+  const baseMidi = baseOct + (rootIndex >= 0 ? rootIndex : 0);
+  const seqIntervals = ehAcorde ? intervals : intervals.concat([12]);
+  const midiSeq = seqIntervals.map(function(iv) { return baseMidi + iv; });
 
   const botoesTom = NOTAS_CROMATICAS.map(function(nota) {
     return '<button class="key-btn ' + (nota === rootAtual ? 'active' : '') + '" data-id="' + esc(id) + '" data-nota="' + esc(nota) + '" onclick="alterarTonalidadeAula(this)">' + esc(nota) + '</button>';
   }).join('');
 
-  let svgHtml = '';
-  if (aula['Tipo Visual SVG'] === 'Braço Guitarra' || aula['Tipo Visual SVG'] === 'Braço Violão') {
-    svgHtml = desenharBracoSvg([4, 11, 7, 2, 9, 4], ['e', 'B', 'G', 'D', 'A', 'E'], notasAlvo, rootIndex);
-  } else if (aula['Tipo Visual SVG'] === 'Braço Ukulele') {
-    svgHtml = desenharBracoSvg([9, 4, 0, 7], ['A', 'E', 'C', 'G'], notasAlvo, rootIndex);
-  } else if (aula['Tipo Visual SVG'] === 'Braço Baixo') {
-    svgHtml = desenharBracoSvg([7, 2, 9, 4], ['G', 'D', 'A', 'E'], notasAlvo, rootIndex);
-  } else if (aula['Tipo Visual SVG'] === 'Teclado Piano') {
-    svgHtml = desenharPianoSvg(notasAlvo, rootIndex);
+  let temTab = false;
+  let afinacaoMidi = null;
+  let nomesCordas = null;
+  let svgDiagrama = '';
+
+  if (tipo === 'Braço Guitarra' || tipo === 'Braço Violão') {
+    temTab = true;
+    afinacaoMidi = [64, 59, 55, 50, 45, 40];
+    nomesCordas = ['e', 'B', 'G', 'D', 'A', 'E'];
+    svgDiagrama = desenharBracoSvg([4, 11, 7, 2, 9, 4], nomesCordas, notasAlvo, rootIndex, instrumento);
+  } else if (tipo === 'Braço Ukulele') {
+    temTab = true;
+    afinacaoMidi = [69, 64, 60, 67];
+    nomesCordas = ['A', 'E', 'C', 'G'];
+    svgDiagrama = desenharBracoSvg([9, 4, 0, 7], nomesCordas, notasAlvo, rootIndex, instrumento);
+  } else if (tipo === 'Braço Baixo') {
+    temTab = true;
+    afinacaoMidi = [43, 38, 33, 28];
+    nomesCordas = ['G', 'D', 'A', 'E'];
+    svgDiagrama = desenharBracoSvg([7, 2, 9, 4], nomesCordas, notasAlvo, rootIndex, instrumento);
+  } else if (tipo === 'Teclado Piano') {
+    svgDiagrama = desenharPianoSvg(notasAlvo, rootIndex, instrumento);
   }
 
-  return '<div class="svg-box">' +
+  const modo = MODO_NOTACAO_POR_AULA[id] || 'todos';
+  const tabsHtml =
+    '<div class="notation-tabs">' +
+      '<button type="button" class="btn btn-xs ' + (modo === 'todos' ? 'btn-primary' : '') + '" onclick="alterarModoNotacaoAula(\'' + esc(id) + '\',\'todos\')">Todos</button>' +
+      (svgDiagrama ? '<button type="button" class="btn btn-xs ' + (modo === 'diagrama' ? 'btn-primary' : '') + '" onclick="alterarModoNotacaoAula(\'' + esc(id) + '\',\'diagrama\')">Diagrama</button>' : '') +
+      (temTab ? '<button type="button" class="btn btn-xs ' + (modo === 'tab' ? 'btn-primary' : '') + '" onclick="alterarModoNotacaoAula(\'' + esc(id) + '\',\'tab\')">Tablatura</button>' : '') +
+      '<button type="button" class="btn btn-xs ' + (modo === 'partitura' ? 'btn-primary' : '') + '" onclick="alterarModoNotacaoAula(\'' + esc(id) + '\',\'partitura\')">Partitura</button>' +
+    '</div>';
+
+  let corpoHtml = '';
+  if (svgDiagrama && (modo === 'todos' || modo === 'diagrama')) {
+    corpoHtml += '<div class="notation-section" style="margin-top:0;padding-top:0;border-top:none;">' +
+      '<div class="notation-section-title">Diagrama (' + esc(instrumento) + ')</div>' +
+      svgDiagrama +
+    '</div>';
+  }
+  if (temTab && (modo === 'todos' || modo === 'tab')) {
+    corpoHtml += '<div class="notation-section">' +
+      '<div class="notation-section-title">Tablatura (TAB)</div>' +
+      desenharTablaturaSvg(afinacaoMidi, nomesCordas, midiSeq, ehAcorde) +
+    '</div>';
+  }
+  if (modo === 'todos' || modo === 'partitura') {
+    corpoHtml += '<div class="notation-section">' +
+      '<div class="notation-section-title">Partitura (' + (instrumento === 'Baixo' ? 'Clave de Fá' : 'Clave de Sol') + ')</div>' +
+      desenharPartituraSvg(midiSeq, rootIndex, instrumento === 'Baixo') +
+    '</div>';
+  }
+
+  return '<div class="svg-box" data-aula-id="' + esc(id) + '">' +
     '<div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;">' +
       '<strong style="font-size:13px;color:var(--accent);">' + esc(cfg.label || 'Diagrama') + ' em ' + esc(rootAtual) + '</strong>' +
       '<div class="row-wrap">' +
@@ -4249,8 +4627,9 @@ function montarBlocoSvg(aula) {
       '</div>' +
     '</div>' +
     '<div class="key-bar">' + botoesTom + '</div>' +
-    svgHtml +
-    '<p style="font-size:11px;margin-top:8px;">Amarelo: Tônica • Branco: Demais notas' + (aula['Tipo Visual SVG'] === 'Teclado Piano' ? ' • Clique nas teclas para ouvir' : '') + '</p>' +
+    tabsHtml +
+    corpoHtml +
+    '<p style="font-size:11px;margin-top:8px;">Amarelo: Tônica • Branco: Demais notas • Verde: Nota tocando agora (clique em Ouvir)</p>' +
   '</div>';
 }
 
@@ -4260,7 +4639,7 @@ function rotuloNotaSvg(notaIdx, rootIndex) {
   return NOMES_GRAUS[dist];
 }
 
-function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex) {
+function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex, instrumento) {
   const numCordas = afinacao.length;
   const numCasas = 12;
   const w = 640;
@@ -4299,8 +4678,11 @@ function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex) {
         const cx = f === 0 ? startX - 13 : startX + f * fretW - fretW / 2;
         const ehRoot = notaIdx === rootIndex;
         const fill = ehRoot ? '#facc15' : '#f4f4f5';
+        const midiClick = 52 + notaIdx;
+        s += '<g data-midi-pc="' + notaIdx + '" style="cursor:pointer;" onclick="tocarNotaSynth(' + midiClick + ',0,0.6,0.2,\'' + esc(instrumento || 'Guitarra') + '\')">';
         s += '<circle cx="' + cx + '" cy="' + y + '" r="10.5" fill="' + fill + '"/>';
         s += '<text x="' + cx + '" y="' + (y + 3.5) + '" fill="#09090b" font-size="9.5" font-weight="800" text-anchor="middle">' + rotuloNotaSvg(notaIdx, rootIndex) + '</text>';
+        s += '</g>';
       }
     }
   }
@@ -4308,12 +4690,172 @@ function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex) {
   return s;
 }
 
-function desenharPianoSvg(notasAlvo, rootIndex) {
+function desenharTablaturaSvg(afinacaoMidi, nomesCordas, midiSeq, ehAcorde) {
+  const numCordas = afinacaoMidi.length;
+  const stepW = ehAcorde ? 58 : 48;
+  const startX = 50;
+  const w = Math.max(360, startX + midiSeq.length * stepW + 30);
+  const h = numCordas * 22 + 34;
+
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:340px;display:block;">';
+  s += '<text x="20" y="' + (16 + ((numCordas - 1) * 22) / 2 - 8) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">T</text>';
+  s += '<text x="20" y="' + (16 + ((numCordas - 1) * 22) / 2 + 4) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">A</text>';
+  s += '<text x="20" y="' + (16 + ((numCordas - 1) * 22) / 2 + 16) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">B</text>';
+
+  for (let c = 0; c < numCordas; c++) {
+    const y = 18 + c * 22;
+    s += '<line x1="' + startX + '" y1="' + y + '" x2="' + (w - 14) + '" y2="' + y + '" stroke="#52525b" stroke-width="1.2"/>';
+    s += '<text x="38" y="' + (y + 4) + '" fill="#a1a1aa" font-size="10.5" font-weight="700" text-anchor="middle">' + nomesCordas[c] + '</text>';
+  }
+
+  midiSeq.forEach(function(midi, idx) {
+    // Encontra a corda mais natural (casa 0..12 preferindo região 0..7)
+    let melhorCorda = numCordas - 1;
+    let melhorCasa = 0;
+    let melhorScore = 999;
+    for (let c = 0; c < numCordas; c++) {
+      let diff = midi - afinacaoMidi[c];
+      while (diff < 0) diff += 12;
+      while (diff > 14) diff -= 12;
+      if (diff >= 0 && diff <= 12) {
+        const score = Math.abs(diff - 3) + (c * 0.15);
+        if (score < melhorScore) {
+          melhorScore = score;
+          melhorCorda = c;
+          melhorCasa = diff;
+        }
+      }
+    }
+    const cx = startX + 26 + idx * stepW;
+    const cy = 18 + melhorCorda * 22;
+    const pc = ((midi % 12) + 12) % 12;
+    const ehRoot = idx === 0;
+    s += '<g data-step-idx="' + idx + '" data-midi-pc="' + pc + '">';
+    s += '<rect x="' + (cx - 11) + '" y="' + (cy - 9) + '" width="22" height="18" rx="5" fill="' + (ehRoot ? '#facc15' : '#27272a') + '" stroke="' + (ehRoot ? '#facc15' : '#71717a') + '" stroke-width="1.2"/>';
+    s += '<text x="' + cx + '" y="' + (cy + 4) + '" fill="' + (ehRoot ? '#09090b' : '#f4f4f5') + '" font-size="11" font-weight="800" text-anchor="middle">' + melhorCasa + '</text>';
+    s += '</g>';
+  });
+
+  s += '</svg>';
+  return s;
+}
+
+function desenharPartituraSvg(midiSeq, rootIndex, ehBaixo) {
+  const stepW = 50;
+  const startX = 56;
+  const w = Math.max(360, startX + midiSeq.length * stepW + 24);
+  const h = 118;
+  const topLineY = 28;
+  const lineGap = 10;
+
+  // Mapeia MIDI para posição diatônica (C4=28)
+  const diatonicaPorPc = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+  const sustenidoPorPc = [false, true, false, true, false, false, true, false, true, false, true, false];
+  const refDiat = ehBaixo ? 22 : 34; // Linha do meio: D3 (22) na Clave de Fá, B4 (34) na Clave de Sol
+  const midLineY = topLineY + 2 * lineGap;
+
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:340px;display:block;">';
+  for (let l = 0; l < 5; l++) {
+    const y = topLineY + l * lineGap;
+    s += '<line x1="14" y1="' + y + '" x2="' + (w - 14) + '" y2="' + y + '" stroke="#52525b" stroke-width="1.1"/>';
+  }
+  s += '<text x="24" y="' + (ehBaixo ? 58 : 62) + '" fill="#facc15" font-size="' + (ehBaixo ? 30 : 38) + '" font-family="serif">' + (ehBaixo ? '𝄢' : '𝄞') + '</text>';
+
+  midiSeq.forEach(function(midi, idx) {
+    const pc = ((midi % 12) + 12) % 12;
+    const oct = Math.floor(midi / 12) - 1;
+    const diat = oct * 7 + diatonicaPorPc[pc];
+    const delta = diat - refDiat;
+    const cy = Math.max(12, Math.min(92, midLineY - delta * (lineGap / 2)));
+    const cx = startX + 18 + idx * stepW;
+    const ehRoot = pc === rootIndex;
+    const fill = ehRoot ? '#facc15' : '#f4f4f5';
+
+    // Linhas suplementares se fora do pentagrama
+    if (cy >= topLineY + 5 * lineGap) {
+      for (let ly = topLineY + 5 * lineGap; ly <= cy + 1; ly += lineGap) {
+        s += '<line x1="' + (cx - 11) + '" y1="' + ly + '" x2="' + (cx + 11) + '" y2="' + ly + '" stroke="#71717a" stroke-width="1.1"/>';
+      }
+    } else if (cy <= topLineY - lineGap) {
+      for (let ly = topLineY - lineGap; ly >= cy - 1; ly -= lineGap) {
+        s += '<line x1="' + (cx - 11) + '" y1="' + ly + '" x2="' + (cx + 11) + '" y2="' + ly + '" stroke="#71717a" stroke-width="1.1"/>';
+      }
+    }
+
+    s += '<g data-step-idx="' + idx + '" data-midi-pc="' + pc + '">';
+    if (sustenidoPorPc[pc]) {
+      s += '<text x="' + (cx - 13) + '" y="' + (cy + 4) + '" fill="#a1a1aa" font-size="12" font-weight="700">#</text>';
+    }
+    // Haste da nota
+    const hasteCima = cy >= midLineY;
+    if (hasteCima) {
+      s += '<line x1="' + (cx + 5.5) + '" y1="' + cy + '" x2="' + (cx + 5.5) + '" y2="' + (cy - 26) + '" stroke="' + fill + '" stroke-width="1.6"/>';
+    } else {
+      s += '<line x1="' + (cx - 5.5) + '" y1="' + cy + '" x2="' + (cx - 5.5) + '" y2="' + (cy + 26) + '" stroke="' + fill + '" stroke-width="1.6"/>';
+    }
+    s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="6.5" ry="4.8" fill="' + fill + '" transform="rotate(-18 ' + cx + ' ' + cy + ')"/>';
+    s += '<text x="' + cx + '" y="' + (h - 6) + '" fill="#a1a1aa" font-size="10" font-weight="700" text-anchor="middle">' + NOTAS_CROMATICAS[pc] + '</text>';
+    s += '</g>';
+  });
+
+  s += '</svg>';
+  return s;
+}
+
+function desenharPartituraBateriaSvg(steps, accents) {
+  const stepW = 46;
+  const startX = 48;
+  const w = Math.max(360, startX + steps.length * stepW + 20);
+  const h = 112;
+  const topLineY = 26;
+  const lineGap = 10;
+  const snareY = topLineY + 1.5 * lineGap; // Espaço padrão da caixa
+
+  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:340px;display:block;">';
+  for (let l = 0; l < 5; l++) {
+    const y = topLineY + l * lineGap;
+    s += '<line x1="14" y1="' + y + '" x2="' + (w - 14) + '" y2="' + y + '" stroke="#52525b" stroke-width="1.1"/>';
+  }
+  // Clave de percussão
+  s += '<rect x="22" y="34" width="3.5" height="24" fill="#facc15" rx="1"/>';
+  s += '<rect x="29" y="34" width="3.5" height="24" fill="#facc15" rx="1"/>';
+
+  steps.forEach(function(step, idx) {
+    const txt = String(step);
+    const isAcc = accents.indexOf(idx) !== -1;
+    const cx = startX + 18 + idx * stepW;
+    const fill = isAcc ? '#facc15' : '#f4f4f5';
+    const grace = txt.startsWith('ll') || txt.startsWith('rr') ? 2 : (txt.startsWith('l') || txt.startsWith('r') ? 1 : 0);
+
+    s += '<g data-step-idx="' + idx + '">';
+    if (grace > 0) {
+      for (let g = 0; g < grace; g++) {
+        const gx = cx - 12 - g * 7;
+        s += '<circle cx="' + gx + '" cy="' + (snareY + 2) + '" r="3" fill="#a1a1aa"/>';
+        s += '<line x1="' + (gx + 2.5) + '" y1="' + (snareY + 2) + '" x2="' + (gx + 2.5) + '" y2="' + (snareY - 12) + '" stroke="#a1a1aa" stroke-width="1.1"/>';
+      }
+    }
+    if (isAcc) {
+      s += '<text x="' + cx + '" y="18" fill="#facc15" font-size="13" font-weight="900" text-anchor="middle">&gt;</text>';
+    }
+    s += '<line x1="' + (cx + 5.5) + '" y1="' + snareY + '" x2="' + (cx + 5.5) + '" y2="' + (snareY - 22) + '" stroke="' + fill + '" stroke-width="1.6"/>';
+    s += '<ellipse cx="' + cx + '" cy="' + snareY + '" rx="6.2" ry="4.5" fill="' + fill + '" transform="rotate(-18 ' + cx + ' ' + snareY + ')"/>';
+    const maoCor = txt.slice(-1) === 'R' ? '#facc15' : '#60a5fa';
+    s += '<text x="' + cx + '" y="' + (h - 10) + '" fill="' + maoCor + '" font-size="12" font-weight="800" text-anchor="middle">' + esc(txt) + '</text>';
+    s += '</g>';
+  });
+
+  s += '</svg>';
+  return s;
+}
+
+function desenharPianoSvg(notasAlvo, rootIndex, instrumento) {
   const brancas = [0, 2, 4, 5, 7, 9, 11];
   const pretas = [{ nota: 1, pos: 0.68 }, { nota: 3, pos: 1.68 }, { nota: 6, pos: 3.68 }, { nota: 8, pos: 4.68 }, { nota: 10, pos: 5.68 }];
   const keyW = 36;
   const w = 14 * keyW;
   const h = 130;
+  const inst = esc(instrumento || 'Piano');
 
   let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:420px;display:block;">';
   for (let oct = 0; oct < 2; oct++) {
@@ -4323,7 +4865,7 @@ function desenharPianoSvg(notasAlvo, rootIndex) {
       const ativa = notasAlvo.indexOf(notaIdx) !== -1;
       const ehRoot = notaIdx === rootIndex;
       const fill = ativa ? (ehRoot ? '#facc15' : '#d4d4d8') : '#fafafa';
-      s += '<rect x="' + x + '" y="2" width="' + (keyW - 2) + '" height="124" rx="4" fill="' + fill + '" stroke="#27272a" stroke-width="1.4" style="cursor:pointer;" onclick="tocarNotaSynth(' + midi + ',0,0.6,0.22)"/>';
+      s += '<rect data-midi-pc="' + notaIdx + '" x="' + x + '" y="2" width="' + (keyW - 2) + '" height="124" rx="4" fill="' + fill + '" stroke="#27272a" stroke-width="1.4" style="cursor:pointer;" onclick="tocarNotaSynth(' + midi + ',0,0.6,0.22,\'' + inst + '\')"/>';
       if (ativa) {
         s += '<text x="' + (x + keyW / 2 - 1) + '" y="114" fill="#09090b" font-size="11" font-weight="800" text-anchor="middle" style="pointer-events:none;">' + rotuloNotaSvg(notaIdx, rootIndex) + '</text>';
       }
@@ -4337,7 +4879,7 @@ function desenharPianoSvg(notasAlvo, rootIndex) {
       const ehRoot = p.nota === rootIndex;
       const fill = ativa ? (ehRoot ? '#facc15' : '#71717a') : '#18181b';
       const txtCor = ehRoot ? '#09090b' : '#ffffff';
-      s += '<rect x="' + x + '" y="2" width="' + (keyW * 0.62) + '" height="76" rx="3" fill="' + fill + '" stroke="#09090b" stroke-width="1.2" style="cursor:pointer;" onclick="tocarNotaSynth(' + midi + ',0,0.6,0.22)"/>';
+      s += '<rect data-midi-pc="' + p.nota + '" x="' + x + '" y="2" width="' + (keyW * 0.62) + '" height="76" rx="3" fill="' + fill + '" stroke="#09090b" stroke-width="1.2" style="cursor:pointer;" onclick="tocarNotaSynth(' + midi + ',0,0.6,0.22,\'' + inst + '\')"/>';
       if (ativa) {
         s += '<text x="' + (x + keyW * 0.31) + '" y="65" fill="' + txtCor + '" font-size="9.5" font-weight="800" text-anchor="middle" style="pointer-events:none;">' + rotuloNotaSvg(p.nota, rootIndex) + '</text>';
       }
@@ -5442,3 +5984,576 @@ function atualizarLoopAfinador(timestamp) {
 }
 
 document.addEventListener('DOMContentLoaded', iniciarApp);
+
+// ==================== SETLISTS SALVOS (SHOWS E ENSAIOS) ====================
+let SETLIST_EDITOR_IDS = [];
+
+function popularSelectMusicasSetlist() {
+  const sel = document.getElementById('setlistAddMusicaSelect');
+  if (!sel) return;
+  const lista = (APP_STATE && APP_STATE.repertorio) ? APP_STATE.repertorio.slice() : [];
+  lista.sort(function(a, b) { return String(a['Título'] || '').localeCompare(String(b['Título'] || '')); });
+  if (!lista.length) {
+    sel.innerHTML = '<option value="">Cadastre músicas no repertório primeiro</option>';
+    return;
+  }
+  sel.innerHTML = lista.map(function(m) {
+    return '<option value="' + esc(m['ID Música']) + '">' + esc(m['Título']) + (m['Artista'] ? ' — ' + esc(m['Artista']) : '') + '</option>';
+  }).join('');
+}
+
+function alternarDrawerSetlist() {
+  const drawer = document.getElementById('drawerSetlist');
+  const btn = document.getElementById('btnToggleSetlistDrawer');
+  if (!drawer) return;
+  const abriu = !drawer.classList.contains('open');
+  drawer.classList.toggle('open', abriu);
+  if (btn) btn.textContent = abriu ? 'Fechar' : '+ Novo setlist';
+  if (abriu) {
+    popularSelectMusicasSetlist();
+    renderizarEditorSetlist();
+  }
+}
+
+function cancelarEdicaoSetlist() {
+  document.getElementById('setlistIdEdit').value = '';
+  document.getElementById('setlistNome').value = '';
+  document.getElementById('setlistDesc').value = '';
+  SETLIST_EDITOR_IDS = [];
+  renderizarEditorSetlist();
+  const drawer = document.getElementById('drawerSetlist');
+  if (drawer) drawer.classList.remove('open');
+  const btn = document.getElementById('btnToggleSetlistDrawer');
+  if (btn) btn.textContent = '+ Novo setlist';
+}
+
+function adicionarMusicaAoSetlistEditor() {
+  const sel = document.getElementById('setlistAddMusicaSelect');
+  const id = sel ? sel.value : '';
+  if (!id) return;
+  if (SETLIST_EDITOR_IDS.indexOf(id) !== -1) {
+    mostrarToast('Essa música já está neste setlist', 'warn');
+    return;
+  }
+  SETLIST_EDITOR_IDS.push(id);
+  renderizarEditorSetlist();
+}
+
+function moverMusicaSetlistEditor(idx, delta) {
+  const novo = idx + delta;
+  if (novo < 0 || novo >= SETLIST_EDITOR_IDS.length) return;
+  const tmp = SETLIST_EDITOR_IDS[idx];
+  SETLIST_EDITOR_IDS[idx] = SETLIST_EDITOR_IDS[novo];
+  SETLIST_EDITOR_IDS[novo] = tmp;
+  renderizarEditorSetlist();
+}
+
+function removerMusicaSetlistEditor(idx) {
+  SETLIST_EDITOR_IDS.splice(idx, 1);
+  renderizarEditorSetlist();
+}
+
+function renderizarEditorSetlist() {
+  const box = document.getElementById('setlistEditorLista');
+  if (!box) return;
+  if (!SETLIST_EDITOR_IDS.length) {
+    box.innerHTML = '<p style="font-size:12.5px;color:var(--muted);">Nenhuma música na sequência ainda. Selecione acima e clique em + Inserir.</p>';
+    return;
+  }
+  const rep = (APP_STATE && APP_STATE.repertorio) ? APP_STATE.repertorio : [];
+  box.innerHTML = SETLIST_EDITOR_IDS.map(function(id, idx) {
+    const m = rep.find(function(x) { return x['ID Música'] === id; });
+    const rotulo = m ? (m['Título'] + (m['Artista'] ? ' — ' + m['Artista'] : '')) : id;
+    return '<div class="setlist-song-row">' +
+      '<span class="pill pill-accent">' + (idx + 1) + '</span>' +
+      '<span class="setlist-song-title">' + esc(rotulo) + '</span>' +
+      '<div style="display:flex;gap:4px;">' +
+        '<button type="button" class="btn btn-xs" onclick="moverMusicaSetlistEditor(' + idx + ',-1)" title="Subir">▲</button>' +
+        '<button type="button" class="btn btn-xs" onclick="moverMusicaSetlistEditor(' + idx + ',1)" title="Descer">▼</button>' +
+        '<button type="button" class="btn btn-xs btn-danger" onclick="removerMusicaSetlistEditor(' + idx + ')" title="Remover">×</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function salvarSetlistEditor() {
+  const nome = (document.getElementById('setlistNome').value || '').trim();
+  if (!nome) { mostrarToast('Informe o nome do setlist', 'warn'); return; }
+  if (!SETLIST_EDITOR_IDS.length) { mostrarToast('Adicione pelo menos 1 música ao setlist', 'warn'); return; }
+
+  const btn = document.getElementById('btnSalvarSetlist');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+
+  const payload = {
+    idSetlist: document.getElementById('setlistIdEdit').value || '',
+    nome: nome,
+    descricao: (document.getElementById('setlistDesc').value || '').trim(),
+    musicasIds: SETLIST_EDITOR_IDS.slice()
+  };
+
+  chamarApi('salvarSetlist', payload)
+    .then(function(lista) {
+      APP_STATE.setlists = lista;
+      salvarCacheLocal();
+      btn.disabled = false; btn.textContent = 'Salvar setlist';
+      cancelarEdicaoSetlist();
+      renderizarSetlistsSalvos();
+      mostrarToast('Setlist salvo na nuvem', 'success');
+    })
+    .catch(function(e) {
+      btn.disabled = false; btn.textContent = 'Salvar setlist';
+      mostrarToast('Erro: ' + e.message, 'error');
+    });
+}
+
+function editarSetlistSalvo(idSetlist) {
+  const s = (APP_STATE.setlists || []).find(function(x) { return x.idSetlist === idSetlist; });
+  if (!s) return;
+  document.getElementById('setlistIdEdit').value = s.idSetlist;
+  document.getElementById('setlistNome').value = s.nome || '';
+  document.getElementById('setlistDesc').value = s.descricao || '';
+  SETLIST_EDITOR_IDS = Array.isArray(s.musicasIds) ? s.musicasIds.slice() : [];
+  popularSelectMusicasSetlist();
+  renderizarEditorSetlist();
+  document.getElementById('drawerSetlist').classList.add('open');
+  document.getElementById('btnToggleSetlistDrawer').textContent = 'Fechar';
+  document.getElementById('cardSetlistsSalvos').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function excluirSetlistSalvo(idSetlist) {
+  const ok = await confirmarAcao('Excluir este setlist salvo?', 'Excluir setlist', 'Excluir');
+  if (!ok) return;
+  const snapshot = (APP_STATE.setlists || []).slice();
+  APP_STATE.setlists = snapshot.filter(function(s) { return s.idSetlist !== idSetlist; });
+  renderizarSetlistsSalvos();
+  mostrarToast('Setlist excluído', 'success');
+
+  chamarApi('excluirSetlist', { idSetlist: idSetlist })
+    .then(function(lista) {
+      APP_STATE.setlists = lista;
+      salvarCacheLocal();
+      renderizarSetlistsSalvos();
+    })
+    .catch(function(e) {
+      APP_STATE.setlists = snapshot;
+      renderizarSetlistsSalvos();
+      mostrarToast('Erro: ' + e.message, 'error');
+    });
+}
+
+function iniciarEnsaioSetlist(idSetlist) {
+  const s = (APP_STATE.setlists || []).find(function(x) { return x.idSetlist === idSetlist; });
+  if (!s || !Array.isArray(s.musicasIds)) return;
+  const rep = APP_STATE.repertorio || [];
+  const seq = s.musicasIds.map(function(id) {
+    return rep.find(function(m) { return m['ID Música'] === id; });
+  }).filter(Boolean);
+  if (!seq.length) {
+    mostrarToast('Nenhuma música válida encontrada neste setlist', 'warn');
+    return;
+  }
+  abrirModoEnsaio(seq);
+}
+
+function renderizarSetlistsSalvos() {
+  const box = document.getElementById('listaSetlistsSalvos');
+  if (!box) return;
+  const lista = (APP_STATE && Array.isArray(APP_STATE.setlists)) ? APP_STATE.setlists : [];
+  if (!lista.length) {
+    box.innerHTML = '<p style="font-size:13px;color:var(--muted);margin-top:6px;">Nenhum setlist salvo ainda. Clique em <strong>+ Novo setlist</strong> para montar a sequência de um show ou ensaio.</p>';
+    return;
+  }
+  const rep = APP_STATE.repertorio || [];
+  box.innerHTML = '<div class="setlist-list">' + lista.map(function(s) {
+    const titulos = (s.musicasIds || []).map(function(id, i) {
+      const m = rep.find(function(x) { return x['ID Música'] === id; });
+      return m ? ((i + 1) + '. ' + m['Título']) : null;
+    }).filter(Boolean);
+    const preview = titulos.slice(0, 4).join(' • ') + (titulos.length > 4 ? ' +' + (titulos.length - 4) : '');
+    return '<div class="setlist-card">' +
+      '<div class="row-between">' +
+        '<div>' +
+          '<strong style="font-size:15px;">' + esc(s.nome) + '</strong>' +
+          (s.descricao ? '<div style="font-size:12px;color:var(--muted);">' + esc(s.descricao) + '</div>' : '') +
+        '</div>' +
+        '<span class="pill pill-accent">' + titulos.length + (titulos.length === 1 ? ' música' : ' músicas') + '</span>' +
+      '</div>' +
+      (preview ? '<div style="font-size:12.5px;color:var(--text-soft);">' + esc(preview) + '</div>' : '') +
+      '<div class="row-wrap">' +
+        '<button type="button" class="btn btn-primary btn-xs" onclick="iniciarEnsaioSetlist(\'' + esc(s.idSetlist) + '\')">▶ Modo Ensaio</button>' +
+        '<button type="button" class="btn btn-xs" onclick="editarSetlistSalvo(\'' + esc(s.idSetlist) + '\')">Editar ordem</button>' +
+        '<button type="button" class="btn btn-xs btn-danger" onclick="excluirSetlistSalvo(\'' + esc(s.idSetlist) + '\')">Excluir</button>' +
+      '</div>' +
+    '</div>';
+  }).join('') + '</div>';
+}
+
+// ==================== CIFRA INTEGRADA NA TELA + TRANSPOSIÇÃO + AUTOSCROLL ====================
+let CIFRA_MODAL_ID = null;
+let CIFRA_MODAL_SEMITONS = 0;
+let CIFRA_AUTOSCROLL_ID = null;
+
+function transporAcordeToken(acorde, semitons) {
+  if (!semitons) return acorde;
+  const mapaFlat = { 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' };
+  const nomes = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+  return acorde.replace(/^([A-G][#b]?)(.*?)(\/([A-G][#b]?))?$/, function(_all, raiz, sufixo, _barraGrupo, baixo) {
+    function shift(nota) {
+      const norm = mapaFlat[nota] || nota;
+      const idx = NOTAS_CROMATICAS.indexOf(norm);
+      if (idx === -1) return nota;
+      return nomes[(idx + semitons % 12 + 12) % 12];
+    }
+    return shift(raiz) + (sufixo || '') + (baixo ? '/' + shift(baixo) : '');
+  });
+}
+
+function transporTextoCifra(texto, semitons) {
+  if (!texto || !semitons) return texto || '';
+  const chordRe = /(^|[\s|(\[])([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?)(?=$|[\s|)\],])/g;
+  return String(texto).split('\n').map(function(linha) {
+    const tokens = linha.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return linha;
+    let acordesCount = 0;
+    tokens.forEach(function(tk) {
+      if (/^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?$/.test(tk)) {
+        acordesCount++;
+      }
+    });
+    if (acordesCount / tokens.length < 0.5) return linha;
+    return linha.replace(chordRe, function(_m, pre, ac) {
+      return pre + transporAcordeToken(ac, semitons);
+    });
+  }).join('\n');
+}
+
+function destacarAcordesHtml(texto) {
+  const escaped = esc(texto || '');
+  const chordRe = /(^|[\s|(\[])([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\/[A-G](?:#|b)?)?)(?=$|[\s|)\],])/g;
+  return escaped.split('\n').map(function(linha) {
+    const tokens = linha.trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return linha;
+    let acordesCount = 0;
+    tokens.forEach(function(tk) {
+      if (/^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\/[A-G](?:#|b)?)?$/.test(tk)) {
+        acordesCount++;
+      }
+    });
+    if (acordesCount / tokens.length < 0.5) return linha;
+    return linha.replace(chordRe, function(_m, pre, ac) {
+      return pre + '<span class="cifra-chord">' + ac + '</span>';
+    });
+  }).join('\n');
+}
+
+function renderizarConteudoCifraModal() {
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === CIFRA_MODAL_ID; });
+  if (!m) return;
+  const view = document.getElementById('cifraViewArea');
+  const pill = document.getElementById('cifraModalSemitons');
+  if (pill) {
+    pill.textContent = CIFRA_MODAL_SEMITONS === 0
+      ? 'Tom original'
+      : ((CIFRA_MODAL_SEMITONS > 0 ? '+' : '') + CIFRA_MODAL_SEMITONS + ' st');
+  }
+  const raw = m['Cifra Texto'] || '';
+  if (!raw.trim()) {
+    view.innerHTML = '<div style="white-space:normal;color:var(--text-soft);font-family:inherit;line-height:1.6;">' +
+      '<p style="margin-bottom:10px;">Esta música ainda não tem cifra salva dentro do PalcoLab.</p>' +
+      '<p style="margin-bottom:12px;">Clique em <strong>✎ Editar</strong> acima para colar a cifra (do Cifra Club ou das suas anotações). Depois de colar 1 vez, ela fica salva offline, transpõe automaticamente e abre direto no Modo Ensaio!</p>' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="alternarEdicaoCifraModal(true)">✎ Colar cifra agora</button>' +
+    '</div>';
+    return;
+  }
+  const transposta = transporTextoCifra(raw, CIFRA_MODAL_SEMITONS);
+  view.innerHTML = destacarAcordesHtml(transposta);
+}
+
+function abrirModalCifra(idMusica) {
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === idMusica; });
+  if (!m) return;
+  CIFRA_MODAL_ID = idMusica;
+  CIFRA_MODAL_SEMITONS = 0;
+  pararAutoScrollCifra();
+  document.getElementById('cifraModalTitle').textContent = m['Título'] || 'Cifra';
+  document.getElementById('cifraModalSub').textContent = [m['Artista'], m['Tom Prática'] || m['Tonalidade'], m['Capo']].filter(Boolean).join(' • ');
+  document.getElementById('cifraModalTextarea').value = m['Cifra Texto'] || '';
+  alternarEdicaoCifraModal(false);
+  renderizarConteudoCifraModal();
+  document.getElementById('cifraModal').classList.add('open');
+}
+
+function fecharModalCifra() {
+  pararAutoScrollCifra();
+  document.getElementById('cifraModal').classList.remove('open');
+}
+
+function transporCifraModal(delta) {
+  CIFRA_MODAL_SEMITONS = Math.max(-6, Math.min(6, CIFRA_MODAL_SEMITONS + delta));
+  renderizarConteudoCifraModal();
+}
+
+function pararAutoScrollCifra() {
+  if (CIFRA_AUTOSCROLL_ID) {
+    clearInterval(CIFRA_AUTOSCROLL_ID);
+    CIFRA_AUTOSCROLL_ID = null;
+  }
+  const btn = document.getElementById('btnCifraAutoScroll');
+  if (btn) btn.textContent = '▶ Rolagem';
+}
+
+function alternarAutoScrollCifra() {
+  if (CIFRA_AUTOSCROLL_ID) {
+    pararAutoScrollCifra();
+    return;
+  }
+  const view = document.getElementById('cifraViewArea');
+  const btn = document.getElementById('btnCifraAutoScroll');
+  if (btn) btn.textContent = '⏸ Pausar';
+  CIFRA_AUTOSCROLL_ID = setInterval(function() {
+    if (!view) return;
+    view.scrollTop += 1;
+    if (view.scrollTop + view.clientHeight >= view.scrollHeight - 2) {
+      pararAutoScrollCifra();
+    }
+  }, 55);
+}
+
+function alternarEdicaoCifraModal(forcar) {
+  const edit = document.getElementById('cifraEditArea');
+  const view = document.getElementById('cifraViewArea');
+  const abrir = forcar !== undefined ? forcar : (edit.style.display === 'none');
+  if (abrir) pararAutoScrollCifra();
+  edit.style.display = abrir ? 'block' : 'none';
+  view.style.display = abrir ? 'none' : 'block';
+}
+
+function salvarCifraDoModal() {
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === CIFRA_MODAL_ID; });
+  if (!m) return;
+  const texto = document.getElementById('cifraModalTextarea').value || '';
+  const btn = document.getElementById('btnSalvarCifraModal');
+  btn.disabled = true; btn.textContent = 'Salvando...';
+
+  m['Cifra Texto'] = texto;
+  salvarCacheLocal();
+  alternarEdicaoCifraModal(false);
+  renderizarConteudoCifraModal();
+  renderizarRepertorio();
+  if (STAGE_ATIVO) renderizarSlideEnsaio();
+
+  chamarApi('salvarCifraMusica', { idMusica: CIFRA_MODAL_ID, cifraTexto: texto })
+    .then(function() {
+      btn.disabled = false; btn.textContent = 'Salvar cifra';
+      mostrarToast('Cifra salva na nuvem', 'success');
+    })
+    .catch(function(e) {
+      btn.disabled = false; btn.textContent = 'Salvar cifra';
+      mostrarToast('Erro ao salvar cifra: ' + e.message, 'error');
+    });
+}
+
+// ==================== IMPORTADOR NATIVO DE PLANILHA XLSX (ZERO DEPENDÊNCIAS) ====================
+function excelSerialParaIso(val) {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) {
+    const p = s.split('/');
+    return p[2] + '-' + p[1] + '-' + p[0];
+  }
+  const num = Number(s);
+  if (!isNaN(num) && num > 25000 && num < 65000) {
+    const dt = new Date(Date.UTC(1899, 11, 30) + Math.floor(num) * 86400000);
+    return dt.toISOString().slice(0, 10);
+  }
+  return s;
+}
+
+async function descompactarZipXlsx(arrayBuffer) {
+  const view = new DataView(arrayBuffer);
+  const bytes = new Uint8Array(arrayBuffer);
+  const dec = new TextDecoder('utf-8');
+  // Localiza End of Central Directory (0x06054b50)
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd === -1) throw new Error('Arquivo XLSX inválido.');
+
+  const totalEntries = view.getUint16(eocd + 10, true);
+  let cdOffset = view.getUint32(eocd + 16, true);
+  const files = {};
+
+  for (let e = 0; e < totalEntries; e++) {
+    if (view.getUint32(cdOffset, true) !== 0x02014b50) break;
+    const compMethod = view.getUint16(cdOffset + 10, true);
+    const compSize = view.getUint32(cdOffset + 20, true);
+    const nameLen = view.getUint16(cdOffset + 28, true);
+    const extraLen = view.getUint16(cdOffset + 30, true);
+    const commentLen = view.getUint16(cdOffset + 32, true);
+    const localOffset = view.getUint32(cdOffset + 42, true);
+    const name = dec.decode(bytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+
+    if (!name.endsWith('.xml') && !name.endsWith('.rels')) continue;
+    const lhNameLen = view.getUint16(localOffset + 26, true);
+    const lhExtraLen = view.getUint16(localOffset + 28, true);
+    const dataStart = localOffset + 30 + lhNameLen + lhExtraLen;
+    const rawSlice = bytes.subarray(dataStart, dataStart + compSize);
+
+    if (compMethod === 0) {
+      files[name] = dec.decode(rawSlice);
+    } else if (compMethod === 8) {
+      const ds = new DecompressionStream('deflate-raw');
+      const writer = ds.writable.getWriter();
+      writer.write(rawSlice);
+      writer.close();
+      const outBuf = await new Response(ds.readable).arrayBuffer();
+      files[name] = dec.decode(outBuf);
+    }
+  }
+  return files;
+}
+
+function extrairLinhasSheetXml(xmlText, sharedStrings) {
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const rows = [];
+  const rowEls = doc.getElementsByTagName('row');
+  for (let r = 0; r < rowEls.length; r++) {
+    const obj = {};
+    const cells = rowEls[r].getElementsByTagName('c');
+    for (let c = 0; c < cells.length; c++) {
+      const cell = cells[c];
+      const ref = (cell.getAttribute('r') || '').replace(/\d+/g, '');
+      const t = cell.getAttribute('t');
+      const vEl = cell.getElementsByTagName('v')[0];
+      const isEl = cell.getElementsByTagName('is')[0];
+      let val = '';
+      if (vEl && vEl.textContent !== null) {
+        val = (t === 's') ? (sharedStrings[Number(vEl.textContent)] || '') : vEl.textContent;
+      } else if (isEl) {
+        val = isEl.textContent || '';
+      }
+      obj[ref] = val;
+    }
+    rows.push(obj);
+  }
+  return rows;
+}
+
+async function importarPlanilhaXlsx(event) {
+  const file = event && event.target && event.target.files ? event.target.files[0] : null;
+  if (!file) return;
+  const statusEl = document.getElementById('statusImportXlsx');
+  const btn = document.getElementById('btnImportarXlsx');
+  btn.disabled = true; btn.textContent = 'Lendo planilha...';
+  statusEl.textContent = 'Extraindo abas de ' + file.name + '...';
+
+  try {
+    const buf = await file.arrayBuffer();
+    const files = await descompactarZipXlsx(buf);
+    const parser = new DOMParser();
+
+    const sharedStrings = [];
+    if (files['xl/sharedStrings.xml']) {
+      const ssDoc = parser.parseFromString(files['xl/sharedStrings.xml'], 'application/xml');
+      const sis = ssDoc.getElementsByTagName('si');
+      for (let i = 0; i < sis.length; i++) sharedStrings.push(sis[i].textContent || '');
+    }
+
+    const wbDoc = parser.parseFromString(files['xl/workbook.xml'], 'application/xml');
+    const relsDoc = parser.parseFromString(files['xl/_rels/workbook.xml.rels'], 'application/xml');
+    const relMap = {};
+    const rels = relsDoc.getElementsByTagName('Relationship');
+    for (let i = 0; i < rels.length; i++) {
+      relMap[rels[i].getAttribute('Id')] = 'xl/' + String(rels[i].getAttribute('Target') || '').replace(/^\//, '');
+    }
+
+    const sheetsByName = {};
+    const shEls = wbDoc.getElementsByTagName('sheet');
+    for (let i = 0; i < shEls.length; i++) {
+      const nome = shEls[i].getAttribute('name');
+      const rId = shEls[i].getAttribute('r:id') || shEls[i].getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+      const target = relMap[rId];
+      if (nome && target && files[target]) {
+        sheetsByName[nome] = extrairLinhasSheetXml(files[target], sharedStrings);
+      }
+    }
+
+    const payload = { plano: [], instrumentos: [], diario: [], repertorio: [], desafios: [], timbres: [], biblioteca: [] };
+
+    if (sheetsByName['Plano Semanal']) {
+      sheetsByName['Plano Semanal'].slice(1).forEach(function(r) {
+        if (r.A) payload.plano.push({ dia: r.A, principal: r.B, secundario: r.C, tipo: r.D, setup: r.E, foco1: r.F, foco2: r.G, foco3: r.H });
+      });
+    }
+    if (sheetsByName['Instrumentos']) {
+      sheetsByName['Instrumentos'].slice(1).forEach(function(r) {
+        if (r.A) payload.instrumentos.push({ nome: r.A, ativo: r.B, equipamento: r.C, cor: r.D });
+      });
+    }
+    if (sheetsByName['Diário de Prática']) {
+      sheetsByName['Diário de Prática'].slice(1).forEach(function(r) {
+        if (r.A || r.C) {
+          payload.diario.push({
+            idSessao: r.A, data: excelSerialParaIso(r.B), instrumento: r.C,
+            minutos: Math.round(Number(r.D) || 0), tipoRegistro: r.E, sensacao: r.F,
+            idAulaRef: r.G, musicaOuApp: r.H, bpm: r.I, anotacoes: r.J
+          });
+        }
+      });
+    }
+    if (sheetsByName['Repertório Banda']) {
+      sheetsByName['Repertório Banda'].slice(1).forEach(function(r) {
+        if (r.B) {
+          payload.repertorio.push({
+            idMusica: r.A, titulo: r.B, artista: r.C, tonalidade: r.D,
+            bpm: r.E ? String(Math.round(Number(r.E) || 0) || r.E) : '',
+            statusGuitarra: r.F, statusViolao: r.G, statusPiano: r.H,
+            statusBateria: r.I, statusVoz: r.J, linkCifraDrive: r.K,
+            linkRef: r.L, notas: r.M, statusBaixo: r.N, estilo: r.O,
+            listaRepertorio: r.P, bpmAtual: r.Q ? String(Math.round(Number(r.Q) || 0) || r.Q) : '',
+            tomPratica: r.R, capo: r.S, linkCifraClub: r.T, linkSpotify: r.U, linkYtMusic: r.V
+          });
+        }
+      });
+    }
+    if (sheetsByName['Desafio Mensal']) {
+      sheetsByName['Desafio Mensal'].slice(1).forEach(function(r) {
+        if (r.B) payload.desafios.push({ mesAno: excelSerialParaIso(r.A), titulo: r.B, descricao: r.C, instrumentos: r.D, status: r.E, idAudioFinal: r.F, aprendizados: r.G });
+      });
+    }
+    if (sheetsByName['Caderno de Timbres']) {
+      sheetsByName['Caderno de Timbres'].slice(1).forEach(function(r) {
+        if (r.B) payload.timbres.push({ idTimbre: r.A, nome: r.B, instrumento: r.C, equipamento: r.D, patch: r.E, cadeia: r.F, ajustes: r.G, microfone: r.H, estilo: r.I, observacoes: r.J, favorito: r.K });
+      });
+    }
+    if (sheetsByName['Biblioteca de Estudos']) {
+      sheetsByName['Biblioteca de Estudos'].slice(1).forEach(function(r) {
+        if (r.A && (String(r.L || '').toLowerCase() === 'sim' || String(r.N || '') === 'Gemini')) {
+          payload.biblioteca.push({
+            idAula: r.A, instrumento: r.B, nivel: r.C, ordem: r.D, categoria: r.E,
+            titulo: r.F, resumo: r.G, conteudo: r.H, tipoSvg: r.I, dadosSvg: r.J,
+            obrigatorio: r.K, concluido: r.L, dataConclusao: excelSerialParaIso(r.M),
+            origem: r.N, linkDrive: r.O, bpm: r.P
+          });
+        }
+      });
+    }
+
+    statusEl.textContent = 'Enviando ' + payload.repertorio.length + ' músicas, ' + payload.diario.length + ' práticas e demais abas para a nuvem...';
+    const res = await chamarApi('importarBackupXlsx', payload);
+    const r = res && res.resumo ? res.resumo : {};
+    statusEl.textContent = '✓ Importação concluída: ' + (r.repertorio || 0) + ' músicas, ' + (r.diario || 0) + ' práticas, ' + (r.plano || 0) + ' dias do plano, ' + (r.desafios || 0) + ' desafios.';
+    mostrarToast('Planilha importada com sucesso!', 'success');
+    carregarDadosIniciais(false);
+  } catch (err) {
+    statusEl.textContent = 'Erro ao importar: ' + (err && err.message ? err.message : String(err));
+    mostrarToast('Erro ao importar planilha', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '📥 Selecionar arquivo .xlsx e importar';
+    if (event && event.target) event.target.value = '';
+  }
+}

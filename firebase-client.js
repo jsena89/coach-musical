@@ -24,7 +24,7 @@ import {
 
 const EMAIL_AUTORIZADO = 'jsena89@gmail.com';
 const SCHEMA_VERSION_ATUAL = '12.0';
-const GEMINI_MODEL_PADRAO = 'gemini-2.5-flash';
+const GEMINI_MODEL_PADRAO = 'gemini-3.8-flash';
 
 const OperationType = {
   CREATE: 'create',
@@ -243,7 +243,19 @@ function mapMusicaParaApp(d) {
     'Capo': d.capo || '',
     'Link Cifra Club': d.linkCifraClub || '',
     'Link Spotify': d.linkSpotify || '',
-    'Link YT Music': d.linkYtMusic || ''
+    'Link YT Music': d.linkYtMusic || '',
+    'Cifra Texto': d.cifraTexto || ''
+  };
+}
+
+function mapSetlistParaApp(d) {
+  return {
+    idSetlist: d.idSetlist || d._id,
+    nome: d.nome || 'Setlist',
+    descricao: d.descricao || '',
+    musicasIds: Array.isArray(d.musicasIds) ? d.musicasIds : [],
+    createdAt: d.createdAt || 0,
+    updatedAt: d.updatedAt || 0
   };
 }
 
@@ -481,6 +493,7 @@ async function executarAcao(action, payload) {
         biblioteca,
         timbresDocs,
         repDocs,
+        setlistDocs,
         audDocs,
         acervoData,
         gemStatus
@@ -493,6 +506,7 @@ async function executarAcao(action, payload) {
         montarBibliotecaMesclada(uid),
         listarColecaoUsuario('timbres', uid),
         listarColecaoUsuario('repertorio', uid),
+        listarColecaoUsuario('setlists', uid).catch(function() { return []; }),
         listarColecaoUsuario('audios', uid),
         obterAcervoEstatico(),
         chamarBackendGemini('/api/gemini/status', {}).catch(function() { return { configurada: false }; })
@@ -529,9 +543,11 @@ async function executarAcao(action, payload) {
         improviso: (acervoData.improvisoInicial || []).map(mapImprovisoBaseParaApp),
         timbres: timbresDocs.sort(function(a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).map(mapTimbreParaApp),
         repertorio: repDocs.sort(function(a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).map(mapMusicaParaApp),
+        setlists: (setlistDocs || []).sort(function(a, b) { return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0); }).map(mapSetlistParaApp),
         audios: audDocs.sort(function(a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).map(mapAudioParaApp),
         quizBanco: acervoData.quizBanco || [],
-        geminiConfigurada: Boolean(gemStatus && gemStatus.configurada)
+        geminiConfigurada: Boolean(gemStatus && gemStatus.configurada),
+        geminiViaEnv: Boolean(gemStatus && gemStatus.viaEnv)
       };
     }
 
@@ -636,6 +652,7 @@ async function executarAcao(action, payload) {
         linkCifraClub: String((p.linkCifraClub && String(p.linkCifraClub).trim()) ? p.linkCifraClub : autoLinks.cifraClub),
         linkSpotify: String((p.linkSpotify && String(p.linkSpotify).trim()) ? p.linkSpotify : autoLinks.spotify),
         linkYtMusic: String((p.linkYtMusic && String(p.linkYtMusic).trim()) ? p.linkYtMusic : autoLinks.ytMusic),
+        cifraTexto: String(p.cifraTexto !== undefined ? p.cifraTexto : (ex.cifraTexto || '')).slice(0, 16000),
         createdAt: ex.createdAt || agora,
         updatedAt: agora
       });
@@ -949,6 +966,253 @@ async function executarAcao(action, payload) {
 
     case 'consultarCoachGemini': {
       return chamarBackendGemini('/api/gemini/coach', p);
+    }
+
+    case 'salvarCifraMusica': {
+      const id = String(p.idMusica || '');
+      if (!id) throw new Error('Música não informada.');
+      const texto = String(p.cifraTexto || '').slice(0, 16000);
+      await updateDoc(doc(db, 'repertorio', id), {
+        cifraTexto: texto,
+        updatedAt: Date.now()
+      });
+      return { ok: true, idMusica: id, cifraTexto: texto };
+    }
+
+    case 'salvarSetlist': {
+      const idSetlist = p.idSetlist || gerarId('SET-');
+      const ref = doc(db, 'setlists', idSetlist);
+      const snap = p.idSetlist ? await getDoc(ref) : null;
+      const ex = (snap && snap.exists()) ? snap.data() : {};
+      const agora = Date.now();
+      const nomeLimpo = String(p.nome || '').trim().slice(0, 150);
+      if (!nomeLimpo) throw new Error('Informe o nome do setlist.');
+      const musicasIds = Array.isArray(p.musicasIds)
+        ? p.musicasIds.map(function(x) { return String(x); }).filter(Boolean).slice(0, 100)
+        : [];
+      await setDoc(ref, {
+        ownerId: uid,
+        idSetlist: idSetlist,
+        nome: nomeLimpo,
+        descricao: String(p.descricao || '').trim().slice(0, 500),
+        musicasIds: musicasIds,
+        createdAt: ex.createdAt || agora,
+        updatedAt: agora
+      });
+      const docs = await listarColecaoUsuario('setlists', uid);
+      return docs.sort(function(a, b) { return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0); }).map(mapSetlistParaApp);
+    }
+
+    case 'excluirSetlist': {
+      const id = typeof p === 'string' ? p : p.idSetlist;
+      if (id) await deleteDoc(doc(db, 'setlists', String(id)));
+      const docs = await listarColecaoUsuario('setlists', uid);
+      return docs.sort(function(a, b) { return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0); }).map(mapSetlistParaApp);
+    }
+
+    case 'importarBackupXlsx': {
+      const agora = Date.now();
+      const ops = [];
+      const resumo = { diario: 0, repertorio: 0, biblioteca: 0, timbres: 0, desafios: 0, plano: 0, instrumentos: 0 };
+
+      async function executarEmLotes(tarefas) {
+        const TAM = 25;
+        for (let i = 0; i < tarefas.length; i += TAM) {
+          await Promise.all(tarefas.slice(i, i + TAM).map(function(fn) { return fn(); }));
+        }
+      }
+
+      if (Array.isArray(p.plano) && p.plano.length) {
+        const diasOrdem = { 'Segunda': 1, 'Terça': 2, 'Quarta': 3, 'Quinta': 4, 'Sexta': 5, 'Sábado': 6, 'Domingo': 7 };
+        p.plano.forEach(function(item, idx) {
+          const dia = String(item.dia || '').trim();
+          if (!dia) return;
+          const ordem = diasOrdem[dia] || (idx + 1);
+          resumo.plano++;
+          ops.push(function() {
+            return setDoc(doc(db, 'plano_semanal', uid + '_' + ordem), {
+              ownerId: uid,
+              dia: dia.slice(0, 30),
+              principal: String(item.principal || '').slice(0, 60),
+              secundario: String(item.secundario || '').slice(0, 60),
+              tipo: String(item.tipo || '').slice(0, 60),
+              setup: String(item.setup || '').slice(0, 500),
+              foco1: String(item.foco1 || '').slice(0, 300),
+              foco2: String(item.foco2 || '').slice(0, 300),
+              foco3: String(item.foco3 || '').slice(0, 300),
+              ordem: ordem,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      if (Array.isArray(p.instrumentos) && p.instrumentos.length) {
+        p.instrumentos.forEach(function(item, idx) {
+          const nome = String(item.nome || '').trim();
+          if (!nome) return;
+          resumo.instrumentos++;
+          ops.push(function() {
+            return setDoc(doc(db, 'instrumentos', uid + '_' + (idx + 1)), {
+              ownerId: uid,
+              nome: nome.slice(0, 60),
+              ativo: item.ativo === 'Não' ? 'Não' : 'Sim',
+              equipamento: String(item.equipamento || '').slice(0, 300),
+              cor: String(item.cor || '#facc15').slice(0, 20),
+              ordem: idx + 1,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      if (Array.isArray(p.diario) && p.diario.length) {
+        p.diario.forEach(function(item, idx) {
+          const idSessao = String(item.idSessao || gerarId('SES-')).replace(/[\/]/g, '-').slice(0, 80);
+          resumo.diario++;
+          ops.push(function() {
+            return setDoc(doc(db, 'diario', idSessao), {
+              ownerId: uid,
+              idSessao: idSessao,
+              data: String(item.data || hojeIso()).slice(0, 20),
+              instrumento: String(item.instrumento || 'Guitarra').slice(0, 60),
+              minutos: Math.max(0, Math.min(1440, Number(item.minutos) || 0)),
+              tipoRegistro: String(item.tipoRegistro || 'Rotina do Dia').slice(0, 60),
+              sensacao: String(item.sensacao || '').slice(0, 40),
+              idAulaRef: String(item.idAulaRef || '').slice(0, 80),
+              musicaOuApp: String(item.musicaOuApp || '').slice(0, 300),
+              bpm: String(item.bpm || '').slice(0, 20),
+              anotacoes: String(item.anotacoes || '').slice(0, 4000),
+              createdAt: agora + idx,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      if (Array.isArray(p.repertorio) && p.repertorio.length) {
+        p.repertorio.forEach(function(m, idx) {
+          const titulo = String(m.titulo || '').trim();
+          if (!titulo) return;
+          const idMusica = String(m.idMusica || ('MUS-IMP-' + (idx + 1))).replace(/[\/]/g, '-').slice(0, 80);
+          const autoLinks = gerarLinksMusica(titulo, m.artista);
+          resumo.repertorio++;
+          ops.push(function() {
+            return setDoc(doc(db, 'repertorio', idMusica), {
+              ownerId: uid,
+              idMusica: idMusica,
+              titulo: titulo.slice(0, 200),
+              artista: String(m.artista || '').slice(0, 150),
+              tonalidade: String(m.tonalidade || '').slice(0, 20),
+              bpm: String(m.bpm || '').slice(0, 20),
+              statusGuitarra: String(m.statusGuitarra || 'Não iniciado').slice(0, 40),
+              statusViolao: String(m.statusViolao || 'Não iniciado').slice(0, 40),
+              statusPiano: String(m.statusPiano || 'Não iniciado').slice(0, 40),
+              statusBateria: String(m.statusBateria || 'Não iniciado').slice(0, 40),
+              statusVoz: String(m.statusVoz || 'Não iniciado').slice(0, 40),
+              statusBaixo: String(m.statusBaixo || 'Não iniciado').slice(0, 40),
+              linkCifraDrive: String(m.linkCifraDrive || '').slice(0, 1000),
+              linkRef: String(m.linkRef || '').slice(0, 1000),
+              notas: String(m.notas || '').slice(0, 4000),
+              estilo: String(m.estilo || '').slice(0, 80),
+              listaRepertorio: String(m.listaRepertorio || 'Banda de Rock').slice(0, 100),
+              bpmAtual: String(m.bpmAtual || m.bpm || '').slice(0, 20),
+              tomPratica: String(m.tomPratica || m.tonalidade || '').slice(0, 20),
+              capo: String(m.capo || '').slice(0, 80),
+              linkCifraClub: String(m.linkCifraClub || autoLinks.cifraClub).slice(0, 1000),
+              linkSpotify: String(m.linkSpotify || autoLinks.spotify).slice(0, 1000),
+              linkYtMusic: String(m.linkYtMusic || autoLinks.ytMusic).slice(0, 1000),
+              createdAt: agora + idx,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      if (Array.isArray(p.desafios) && p.desafios.length) {
+        p.desafios.forEach(function(d, idx) {
+          const titulo = String(d.titulo || '').trim();
+          if (!titulo) return;
+          const idDesafio = String(d.idDesafio || ('DES-IMP-' + (idx + 1))).replace(/[\/]/g, '-').slice(0, 80);
+          resumo.desafios++;
+          ops.push(function() {
+            return setDoc(doc(db, 'desafios', idDesafio), {
+              ownerId: uid,
+              idDesafio: idDesafio,
+              mesAno: String(d.mesAno || hojeIso()).slice(0, 20),
+              titulo: titulo.slice(0, 200),
+              descricao: String(d.descricao || '').slice(0, 2000),
+              instrumentos: String(d.instrumentos || '').slice(0, 200),
+              status: String(d.status || 'Em andamento').slice(0, 40),
+              idAudioFinal: String(d.idAudioFinal || '').slice(0, 80),
+              aprendizados: String(d.aprendizados || '').slice(0, 4000),
+              createdAt: agora + idx,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      if (Array.isArray(p.timbres) && p.timbres.length) {
+        p.timbres.forEach(function(t, idx) {
+          const nome = String(t.nome || '').trim();
+          if (!nome) return;
+          const idTimbre = String(t.idTimbre || ('TIM-IMP-' + (idx + 1))).replace(/[\/]/g, '-').slice(0, 80);
+          resumo.timbres++;
+          ops.push(function() {
+            return setDoc(doc(db, 'timbres', idTimbre), {
+              ownerId: uid,
+              idTimbre: idTimbre,
+              nome: nome.slice(0, 150),
+              instrumento: String(t.instrumento || '').slice(0, 60),
+              equipamento: String(t.equipamento || '').slice(0, 150),
+              patch: String(t.patch || '').slice(0, 100),
+              cadeia: String(t.cadeia || '').slice(0, 500),
+              ajustes: String(t.ajustes || '').slice(0, 4000),
+              microfone: String(t.microfone || '').slice(0, 150),
+              estilo: String(t.estilo || '').slice(0, 80),
+              observacoes: String(t.observacoes || '').slice(0, 2000),
+              favorito: t.favorito === 'Sim' ? 'Sim' : 'Não',
+              createdAt: agora + idx,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      if (Array.isArray(p.biblioteca) && p.biblioteca.length) {
+        p.biblioteca.forEach(function(a) {
+          const idAula = String(a.idAula || '').replace(/[\/]/g, '-').slice(0, 80);
+          if (!idAula) return;
+          resumo.biblioteca++;
+          ops.push(function() {
+            return setDoc(doc(db, 'biblioteca', idAula), {
+              ownerId: uid,
+              idAula: idAula,
+              instrumento: String(a.instrumento || 'Guitarra').slice(0, 60),
+              nivel: String(a.nivel || 'Básico').slice(0, 40),
+              ordem: String(a.ordem || '99').slice(0, 20),
+              categoria: String(a.categoria || 'Prática').slice(0, 60),
+              titulo: String(a.titulo || 'Aula').slice(0, 200),
+              resumo: String(a.resumo || '').slice(0, 500),
+              conteudo: String(a.conteudo || '').slice(0, 8000),
+              tipoSvg: String(a.tipoSvg || 'Nenhum').slice(0, 60),
+              dadosSvg: String(a.dadosSvg || '').slice(0, 4000),
+              obrigatorio: String(a.obrigatorio || 'Não').slice(0, 10),
+              concluido: String(a.concluido || 'Não').slice(0, 10),
+              dataConclusao: String(a.dataConclusao || '').slice(0, 20),
+              origem: String(a.origem || 'Manual').slice(0, 40),
+              linkDrive: String(a.linkDrive || '').slice(0, 1000),
+              bpm: String(a.bpm || '').slice(0, 20),
+              excluida: false,
+              updatedAt: agora
+            });
+          });
+        });
+      }
+
+      await executarEmLotes(ops);
+      return { resumo: resumo };
     }
 
     case 'revogarTodasSessoes': {

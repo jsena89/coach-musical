@@ -3235,3 +3235,171 @@ main,
   min-height: 44px;
   flex: 1;
 }
+
+/* ==================== PARTITURA, TABLATURA, SETLISTS E CIFRA INTEGRADA ==================== */
+.notation-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.notation-section {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.notation-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.svg-note-playing {
+  filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.95));
+  transition: transform 0.08s ease, fill 0.08s ease;
+}
+
+.svg-note-playing circle,
+.svg-note-playing ellipse,
+.svg-note-playing rect {
+  fill: #22c55e !important;
+  stroke: #ffffff !important;
+  stroke-width: 2 !important;
+}
+
+.svg-note-playing text {
+  fill: #052e16 !important;
+  font-weight: 900 !important;
+}
+
+rect.svg-note-playing {
+  fill: #22c55e !important;
+}
+
+/* Setlists Salvos */
+.setlist-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.setlist-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: grid;
+  gap: 8px;
+}
+
+.setlist-editor-list {
+  display: grid;
+  gap: 6px;
+}
+
+.setlist-song-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-field);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.setlist-song-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Modal de Cifra Integrada */
+.cifra-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(5, 5, 8, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.cifra-overlay.open {
+  display: flex;
+}
+
+.cifra-sheet {
+  width: 100%;
+  max-width: 780px;
+  max-height: 92vh;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.cifra-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.cifra-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  background: var(--surface-inset);
+  border-bottom: 1px solid var(--border);
+}
+
+.cifra-content {
+  padding: 16px;
+  overflow-y: auto;
+  overflow-x: auto;
+  flex: 1;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre;
+  color: var(--text);
+}
+
+.cifra-chord {
+  color: var(--accent-text);
+  font-weight: 800;
+}
+
+.stage-cifra-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-x: auto;
+  max-height: 46vh;
+  overflow-y: auto;
+}

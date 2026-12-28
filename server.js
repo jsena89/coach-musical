@@ -6,7 +6,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 
 const EMAIL_AUTORIZADO = 'jsena89@gmail.com';
-const GEMINI_MODEL_PADRAO = 'gemini-2.5-flash';
+const GEMINI_MODEL_PADRAO = 'gemini-3.8-flash';
 const GEMINI_TIMEOUT_MS = 45000;
 const MODELO_REGEX = /^gemini-[a-z0-9.-]{1,64}$/i;
 const DOC_ID_REGEX = /^[A-Za-z0-9_-]{1,100}$/;
@@ -96,11 +96,17 @@ app.get('/api/health', function(_req, res) {
   res.json({ ok: true, data: { status: 'ok' } });
 });
 
+async function obterChaveGemini(uid) {
+  const envKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (envKey) return envKey;
+  const snap = await db.collection('segredos').doc(uid).get();
+  return (snap.exists && snap.data() && snap.data().geminiApiKey) ? String(snap.data().geminiApiKey).trim() : '';
+}
+
 app.post('/api/gemini/status', jsonPadrao, verificarAuth, async function(req, res) {
   try {
-    const snap = await db.collection('segredos').doc(req.user.uid).get();
-    const configurada = Boolean(snap.exists && snap.data() && snap.data().geminiApiKey);
-    res.json({ ok: true, data: { configurada: configurada } });
+    const chave = await obterChaveGemini(req.user.uid);
+    res.json({ ok: true, data: { configurada: Boolean(chave), viaEnv: Boolean(process.env.GEMINI_API_KEY) } });
   } catch (err) {
     logEvento('ERROR', 'gemini_status_failed', { uid: req.user.uid, error: err && err.message ? err.message : String(err) });
     res.status(500).json({ ok: false, error: 'Não foi possível verificar o status da chave Gemini no momento.' });
@@ -181,16 +187,14 @@ async function montarContextoFirestore(uid, instrumentoAlvo) {
 app.post('/api/gemini/coach', jsonPadrao, verificarAuth, async function(req, res) {
   const inicio = Date.now();
   try {
-    const segSnap = await db.collection('segredos').doc(req.user.uid).get();
-    const apiKey = (segSnap.exists && segSnap.data() && segSnap.data().geminiApiKey) || '';
+    const apiKey = await obterChaveGemini(req.user.uid);
     if (!apiKey) {
-      return res.status(400).json({ ok: false, error: 'Configure a chave da API do Gemini antes de enviar uma consulta.' });
+      return res.status(400).json({ ok: false, error: 'Configure a chave da API do Gemini no Lab.IA antes de enviar uma consulta.' });
     }
 
     const cfgSnap = await db.collection('configuracoes').doc(req.user.uid).get();
-    const modelo = validarModeloGemini(cfgSnap.exists && cfgSnap.data() ? cfgSnap.data().GEMINI_MODEL : '');
-
     const payload = (req.body && typeof req.body === 'object') ? req.body : {};
+    const modelo = validarModeloGemini(payload.modelo || (cfgSnap.exists && cfgSnap.data() ? cfgSnap.data().GEMINI_MODEL : ''));
     const instrumento = limitarTexto(payload.instrumento || 'Guitarra', 60) || 'Guitarra';
     const nivelRaw = limitarTexto(payload.nivel || 'Básico', 40);
     const nivel = NIVEIS_PERMITIDOS.has(nivelRaw) ? nivelRaw : 'Básico';
@@ -291,10 +295,9 @@ app.post('/api/gemini/coach', jsonPadrao, verificarAuth, async function(req, res
 app.post('/api/gemini/analise-audio', jsonAudio, verificarAuth, async function(req, res) {
   const inicio = Date.now();
   try {
-    const segSnap = await db.collection('segredos').doc(req.user.uid).get();
-    const apiKey = (segSnap.exists && segSnap.data() && segSnap.data().geminiApiKey) || '';
+    const apiKey = await obterChaveGemini(req.user.uid);
     if (!apiKey) {
-      return res.status(400).json({ ok: false, error: 'Configure a chave da API do Gemini na aba Ferramentas > Coach IA antes de analisar áudios.' });
+      return res.status(400).json({ ok: false, error: 'Configure a chave da API do Gemini na aba Estúdio > Lab.IA antes de analisar áudios.' });
     }
 
     const cfgSnap = await db.collection('configuracoes').doc(req.user.uid).get();

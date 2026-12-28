@@ -145,7 +145,7 @@ service cloud.firestore {
 
     function isValidMusica(data) {
       return data.keys().hasAll(['ownerId', 'idMusica', 'titulo', 'createdAt'])
-        && data.keys().hasOnly(['ownerId', 'idMusica', 'titulo', 'artista', 'tonalidade', 'bpm', 'statusGuitarra', 'statusViolao', 'statusPiano', 'statusBateria', 'statusVoz', 'statusBaixo', 'linkCifraDrive', 'linkRef', 'notas', 'estilo', 'listaRepertorio', 'bpmAtual', 'tomPratica', 'capo', 'linkCifraClub', 'linkSpotify', 'linkYtMusic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'idMusica', 'titulo', 'artista', 'tonalidade', 'bpm', 'statusGuitarra', 'statusViolao', 'statusPiano', 'statusBateria', 'statusVoz', 'statusBaixo', 'linkCifraDrive', 'linkRef', 'notas', 'estilo', 'listaRepertorio', 'bpmAtual', 'tomPratica', 'capo', 'linkCifraClub', 'linkSpotify', 'linkYtMusic', 'cifraTexto', 'createdAt', 'updatedAt'])
         && isStr(data.ownerId, 128)
         && isStr(data.idMusica, 80) && data.idMusica.size() >= 1
         && isStr(data.titulo, 200)
@@ -170,6 +170,7 @@ service cloud.firestore {
         && isOptStr(data, 'linkCifraClub', 1000)
         && isOptStr(data, 'linkSpotify', 1000)
         && isOptStr(data, 'linkYtMusic', 1000)
+        && isOptStr(data, 'cifraTexto', 16000)
         && isOptNum(data, 'updatedAt');
     }
 
@@ -289,6 +290,26 @@ service cloud.firestore {
       allow create: if isAuthorizedOwner() && uid == request.auth.uid && isIncomingOwner() && isValidConfig(request.resource.data);
       allow update: if isAuthorizedOwner() && uid == request.auth.uid && isResourceOwner() && isValidConfig(request.resource.data) && areImmutableFieldsUnchanged(['ownerId']);
       allow delete: if isAuthorizedOwner() && uid == request.auth.uid && isResourceOwner();
+    }
+
+    function isValidSetlist(data) {
+      return data.keys().hasAll(['ownerId', 'idSetlist', 'nome', 'musicasIds', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'idSetlist', 'nome', 'descricao', 'musicasIds', 'createdAt', 'updatedAt'])
+        && isStr(data.ownerId, 128)
+        && isStr(data.idSetlist, 80) && data.idSetlist.size() >= 1
+        && isStr(data.nome, 150) && data.nome.size() >= 1
+        && isOptStr(data, 'descricao', 500)
+        && data.musicasIds is list && data.musicasIds.size() <= 100
+        && data.createdAt is number
+        && isOptNum(data, 'updatedAt');
+    }
+
+    match /setlists/{docId} {
+      allow get: if isAuthorizedOwner() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if isResourceOwner();
+      allow create: if isIncomingOwner() && isValidSetlist(request.resource.data);
+      allow update: if isResourceOwner() && isValidSetlist(request.resource.data) && areImmutableFieldsUnchanged(['ownerId', 'idSetlist', 'createdAt']);
+      allow delete: if isResourceOwner();
     }
 
     match /segredos/{uid} {

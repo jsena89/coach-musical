@@ -289,10 +289,19 @@
                     <option value="">Desativado</option>
                     <option value="single">Single Stroke — R L R L</option>
                     <option value="double">Double Stroke — R R L L</option>
-                    <option value="paradiddle">Paradiddle — R L R R L R L L</option>
+                    <option value="paradiddle">Single Paradiddle — R L R R L R L L</option>
                     <option value="paradiddle_inv">Paradiddle Inverso — R L L R L R R L</option>
+                    <option value="double_paradiddle">Double Paradiddle — R L R L R R L R L R L L</option>
+                    <option value="triple_paradiddle">Triple Paradiddle — R L R L R L R R ...</option>
+                    <option value="paradiddle_diddle">Paradiddle-Diddle — R L R R L L</option>
+                    <option value="flam">Flam — lR rL</option>
+                    <option value="flam_tap">Flam Tap — lR R rL L</option>
+                    <option value="flam_accent">Flam Accent — lR L R rL R L</option>
+                    <option value="drag">Drag / Ruff — llR rrL</option>
+                    <option value="five_stroke">5-Stroke Roll — R R L L R</option>
                     <option value="triplet_rll">Tercina — R L L</option>
                     <option value="triplet_rrl">Tercina — R R L</option>
+                    <option value="swiss_triplet">Swiss Army Triplet — lR R L</option>
                   </select>
                 </div>
                 <div class="rudiment-strip" id="metroRudimentStrip" style="display:none;"></div>
@@ -515,9 +524,55 @@
                 <textarea id="musNotas" placeholder="Afinação, capotraste, entradas ou timbre"></textarea>
               </div>
 
+              <div class="field">
+                <label for="musCifraTexto">Cifra / Letra com Acordes (opcional — abre direto na tela e no Modo Ensaio)</label>
+                <textarea id="musCifraTexto" rows="5" style="font-family:'JetBrains Mono',monospace;font-size:13px;" placeholder="Cole aqui a cifra com acordes (ex: G  D  Em  C). Transpõe automaticamente ao alterar o tom!"></textarea>
+              </div>
+
               <button type="submit" class="btn btn-primary" id="btnSalvarMusica" style="width:100%;">Adicionar ao repertório</button>
             </form>
           </div>
+        </div>
+
+        <div class="card" id="cardSetlistsSalvos">
+          <div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;">
+            <div>
+              <div class="label" style="margin-bottom:2px;">Setlists (Shows e Ensaios)</div>
+              <p>Monte listas com a sequência exata para tocar no Modo Ensaio.</p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btnToggleSetlistDrawer" onclick="alternarDrawerSetlist()">+ Novo setlist</button>
+          </div>
+
+          <div class="drawer-body" id="drawerSetlist">
+            <input type="hidden" id="setlistIdEdit" value="">
+            <div class="form-grid-2 stack-mobile">
+              <div class="field">
+                <label for="setlistNome">Nome do Setlist</label>
+                <input type="text" id="setlistNome" placeholder="Ex: Show Bar do Rock ou Ensaio Domingo">
+              </div>
+              <div class="field">
+                <label for="setlistDesc">Observação (opcional)</label>
+                <input type="text" id="setlistDesc" placeholder="Ex: 45 min • Violão e Voz">
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="setlistAddMusicaSelect">Adicionar música do repertório à sequência</label>
+              <div class="rep-search-bar" style="margin-bottom:0;">
+                <select id="setlistAddMusicaSelect" style="flex:1;min-width:0;"></select>
+                <button type="button" class="btn btn-sm" onclick="adicionarMusicaAoSetlistEditor()">+ Inserir</button>
+              </div>
+            </div>
+
+            <div id="setlistEditorLista" class="setlist-editor-list" style="margin-bottom:12px;"></div>
+
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="btnSalvarSetlist" onclick="salvarSetlistEditor()">Salvar setlist</button>
+              <button type="button" class="btn" onclick="cancelarEdicaoSetlist()">Cancelar</button>
+            </div>
+          </div>
+
+          <div id="listaSetlistsSalvos"></div>
         </div>
 
         <div class="card">
@@ -662,7 +717,7 @@
         <button class="seg-btn" data-module="voz" data-sub="sub-voz" onclick="abrirSubFerramenta('sub-voz', this)">Voz</button>
         <button class="seg-btn" data-module="quiz" data-sub="sub-quiz" onclick="abrirSubFerramenta('sub-quiz', this)">Quiz Teoria</button>
         <button class="seg-btn" data-module="timbres" data-sub="sub-timbres" onclick="abrirSubFerramenta('sub-timbres', this)">Timbres</button>
-        <button class="seg-btn" data-module="coach" data-sub="sub-coach" onclick="abrirSubFerramenta('sub-coach', this)">Coach IA</button>
+        <button class="seg-btn" data-module="coach" data-sub="sub-coach" onclick="abrirSubFerramenta('sub-coach', this)">Lab.IA</button>
       </div>
 
       <!-- SUB: IMPROVISO -->
@@ -927,33 +982,29 @@
         </div>
       </div>
 
-      <!-- SUB: COACH IA -->
+      <!-- SUB: LAB.IA -->
       <div id="sub-coach" class="subview">
         <div class="grid">
           <div class="card">
             <div class="row-between" style="margin-bottom:12px;">
               <div>
-                <div class="label" style="margin-bottom:2px;">Coach IA (Gemini)</div>
+                <div class="label" style="margin-bottom:2px;">Lab.IA (Gemini)</div>
                 <p id="statusGeminiTexto">Verificando configuração...</p>
               </div>
-              <button class="btn btn-sm" onclick="alternarCaixaChaveGemini()">Configurar API</button>
+              <button class="btn btn-sm" id="btnToggleApiGemini" onclick="alternarCaixaChaveGemini()">Configurar chave</button>
             </div>
 
             <div id="boxChaveGemini" style="display:none;margin-bottom:14px;padding:14px;background:var(--surface-inset);border:1px solid var(--border-strong);border-radius:14px;">
               <div class="field">
-                <label for="inputGeminiKey">Chave da API do Gemini (PropertiesService)</label>
+                <label for="inputGeminiKey">Chave da API do Gemini (salva de forma privada na nuvem — você só informa 1 vez)</label>
                 <input type="password" id="inputGeminiKey" placeholder="AIza...">
               </div>
-              <div class="field">
-                <label for="inputGeminiModel">Modelo da API</label>
-                <input type="text" id="inputGeminiModel" placeholder="gemini-2.5-flash">
-              </div>
               <div class="btn-row">
-                <button class="btn btn-primary btn-sm" id="btnSalvarChaveGemini" onclick="salvarConfigApiGemini()">Salvar configuração</button>
+                <button class="btn btn-primary btn-sm" id="btnSalvarChaveGemini" onclick="salvarConfigApiGemini()">Salvar chave</button>
               </div>
             </div>
 
-            <div class="form-grid-2">
+            <div class="form-grid-3 stack-mobile">
               <div class="field">
                 <label for="coachInst">Instrumento ou Frente</label>
                 <select id="coachInst"></select>
@@ -964,6 +1015,16 @@
                   <option value="Básico">Básico</option>
                   <option value="Intermediário">Intermediário</option>
                   <option value="Avançado">Avançado</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inputGeminiModel">Modelo Gemini</label>
+                <select id="inputGeminiModel" onchange="salvarModeloGeminiRapido()">
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Mais rápido)</option>
+                  <option value="gemini-3.8-flash" selected>Gemini 3.8 Flash (Recomendado)</option>
+                  <option value="gemini-4-hydrogen">Gemini 4.0 Hydrogen (Rápido)</option>
+                  <option value="gemini-4-neon">Gemini 4.0 Neon (Pro / Pago)</option>
+                  <option value="gemini-4-carbon">Gemini 4.0 Carbon (Máximo / Pago)</option>
                 </select>
               </div>
             </div>
@@ -1176,6 +1237,20 @@
     <!-- ==================== VIEW GESTAO ==================== -->
     <section id="view-gestao" class="view">
       <div class="grid">
+        <div class="card" id="cardImportarXlsx">
+          <div class="row-between" style="margin-bottom:8px;flex-wrap:wrap;">
+            <div>
+              <div class="label" style="margin-bottom:2px;">Importar Histórico (.xlsx)</div>
+              <p>Transfira seu Repertório, Diário de Prática, Plano Semanal, Desafios e Biblioteca da planilha antiga direto para a nuvem.</p>
+            </div>
+          </div>
+          <input type="file" id="inputImportarXlsx" accept=".xlsx" style="display:none;" onchange="importarPlanilhaXlsx(event)">
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary" id="btnImportarXlsx" onclick="document.getElementById('inputImportarXlsx').click()">📥 Selecionar arquivo .xlsx e importar</button>
+          </div>
+          <div id="statusImportXlsx" style="margin-top:10px;font-size:13px;color:var(--text-soft);"></div>
+        </div>
+
         <div class="card">
           <div class="label">Duração dos Blocos (minutos)</div>
           <div class="form-grid-3">
@@ -1403,6 +1478,33 @@
       <span>Evolução</span>
     </button>
   </nav>
+
+  <div class="cifra-overlay" id="cifraModal" role="dialog" aria-modal="true" aria-labelledby="cifraModalTitle">
+    <div class="cifra-sheet">
+      <div class="cifra-header">
+        <div>
+          <h3 id="cifraModalTitle" style="margin:0;font-size:17px;">Cifra</h3>
+          <div id="cifraModalSub" style="font-size:12.5px;color:var(--muted);"></div>
+        </div>
+        <button type="button" class="btn btn-sm btn-danger" onclick="fecharModalCifra()">✕ Fechar</button>
+      </div>
+      <div class="cifra-toolbar">
+        <button type="button" class="btn btn-xs" onclick="transporCifraModal(-1)">-1 st</button>
+        <span class="pill pill-accent" id="cifraModalSemitons">Tom original</span>
+        <button type="button" class="btn btn-xs" onclick="transporCifraModal(1)">+1 st</button>
+        <button type="button" class="btn btn-xs" id="btnCifraAutoScroll" onclick="alternarAutoScrollCifra()">▶ Rolagem</button>
+        <button type="button" class="btn btn-xs" id="btnCifraEditarToggle" onclick="alternarEdicaoCifraModal()">✎ Editar</button>
+      </div>
+      <div id="cifraViewArea" class="cifra-content"></div>
+      <div id="cifraEditArea" style="display:none;padding:14px;">
+        <textarea id="cifraModalTextarea" rows="12" style="width:100%;font-family:'JetBrains Mono',monospace;font-size:13.5px;" placeholder="Cole a cifra com acordes aqui..."></textarea>
+        <div class="btn-row" style="margin-top:10px;">
+          <button type="button" class="btn btn-primary" id="btnSalvarCifraModal" onclick="salvarCifraDoModal()">Salvar cifra</button>
+          <button type="button" class="btn" onclick="alternarEdicaoCifraModal(false)">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="confirm-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
     <div class="confirm-card">
