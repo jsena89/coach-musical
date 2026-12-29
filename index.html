@@ -182,31 +182,55 @@
     <section id="view-hoje" class="view">
       <div class="grid">
         <div class="card hero-card" id="homeResumoCard">
-          <div class="row-between" style="margin-bottom:10px;">
+          <div class="row-between" style="flex-wrap:wrap;margin-bottom:12px;">
             <div>
-              <div class="label" style="margin-bottom:2px;">Painel do Estúdio</div>
-              <h2 id="homeSaudacao" style="margin:0;">Sua semana musical</h2>
+              <div class="label" style="margin-bottom:2px;">Indicadores Gerais</div>
+              <h2 id="homeSaudacao" style="margin:0;">Olá, Julio!</h2>
             </div>
-            <span class="pill pill-accent" id="wakeLockBadge" style="display:none;">Tela ativa</span>
+            <div class="row-wrap">
+              <span class="pill pill-accent" id="wakeLockBadge" style="display:none;">Tela ativa</span>
+              <select id="filtroEscopoEvolucao" class="inline-select" onchange="alternarEscopoEvolucao()" style="min-width:118px;">
+                <option value="mes">Por mês</option>
+                <option value="total">Histórico total</option>
+              </select>
+              <input type="month" id="filtroMesEvolucao" onchange="renderizarDashboardEvolucao()" style="background:var(--surface-field);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;font-size:14px;">
+            </div>
           </div>
 
-          <div class="home-kpi-strip">
-            <div class="home-kpi">
-              <span class="home-kpi-val" id="homeKpiSemanaMin">0 min</span>
-              <span class="home-kpi-lbl">Nos últimos 7 dias</span>
+          <div class="kpi-grid-4">
+            <div class="stat-box">
+              <div class="stat-num" id="kpiSessoes">0</div>
+              <div class="stat-label">Sessões</div>
+              <div class="stat-sub" id="kpiDiasAtivos">0 dias ativos</div>
             </div>
-            <div class="home-kpi">
-              <span class="home-kpi-val" id="homeKpiDiasAtivos">0 dias</span>
-              <span class="home-kpi-lbl">Consistência (7d)</span>
+            <div class="stat-box">
+              <div class="stat-num" id="kpiTempoTotal">0m</div>
+              <div class="stat-label">Tempo Praticado</div>
+              <div class="stat-sub" id="kpiMediaSessao">Média: 0 min</div>
             </div>
-            <div class="home-kpi">
-              <span class="home-kpi-val" id="homeKpiMemoria">0</span>
-              <span class="home-kpi-lbl">Em treino / memória</span>
+            <div class="stat-box">
+              <div class="stat-num" id="kpiAulas">0/0</div>
+              <div class="stat-label">Aulas Concluídas</div>
+              <div class="stat-sub" id="kpiAulasPct">0% do acervo</div>
             </div>
+            <div class="stat-box">
+              <div class="stat-num" id="kpiRepertorio">0/0</div>
+              <div class="stat-label">Músicas Prontas</div>
+              <div class="stat-sub" id="kpiBpmMedioRep">BPM médio: 0%</div>
+            </div>
+          </div>
+
+          <div class="chart-wrap">
+            <div class="row-between" style="margin-bottom:8px;">
+              <strong style="font-size:13px;">Atividade Diária (Últimos 14 dias)</strong>
+              <span style="font-size:12px;color:var(--muted);" id="chart14Resumo">0 min</span>
+            </div>
+            <div id="chart14DiasSvg"></div>
           </div>
 
           <div class="btn-row" style="margin-top:12px;">
             <button type="button" class="btn btn-primary" onclick="abrirDrawerDiario()">+ Registrar prática</button>
+            <button type="button" class="btn" onclick="navegar('view-evolucao', document.getElementById('navBtnEvolucao'))">📈 Ver diagnóstico completo</button>
             <button type="button" class="btn" onclick="navegar('view-repertorio', document.getElementById('navBtnRepertorio'))">🎵 Repertório & Setlists</button>
           </div>
         </div>
@@ -302,7 +326,7 @@
           <div class="row-between">
             <div>
               <div class="label" style="margin-bottom:2px;">Diário de Prática</div>
-              <p>Registre suas descobertas e observações da sessão.</p>
+              <p>Anote livremente como foi o estudo e aprofunde com a pergunta do dia.</p>
             </div>
             <button class="btn btn-primary btn-sm" id="btnToggleDiarioDrawer" onclick="alternarDrawer('drawerDiario', this, '+ Nova sessão', 'Fechar')">+ Nova sessão</button>
           </div>
@@ -319,7 +343,7 @@
               <div class="form-grid-2">
                 <div class="field">
                   <label for="regInstrumento">Instrumento ou Frente</label>
-                  <select id="regInstrumento" onchange="atualizarPerguntasDiario()" required></select>
+                  <select id="regInstrumento" required></select>
                 </div>
                 <div class="field">
                   <label for="regMinutos">Duração (min)</label>
@@ -345,17 +369,17 @@
               </div>
 
               <div class="field">
-                <label for="regPergunta1" id="labelPergunta1">O que chamou mais a sua atenção durante a prática de hoje?</label>
-                <textarea id="regPergunta1" rows="2" placeholder="Descreva o que você percebeu no som, no tempo ou no movimento..."></textarea>
+                <label for="regAnotacoes">Registro da prática</label>
+                <textarea id="regAnotacoes" rows="3" placeholder="O que você estudou hoje e como foi a sessão..."></textarea>
               </div>
 
               <div class="field">
-                <label for="regPergunta2" id="labelPergunta2">Em qual trecho ou aspecto você sentiu maior contraste entre o esperado e o realizado?</label>
-                <textarea id="regPergunta2" rows="2" placeholder="Registre detalhes que ajudem a retomar esse estudo na próxima sessão..."></textarea>
+                <label for="regPerguntaStatus" id="labelPerguntaStatus">Qual detalhe da sua execução ou escuta concentrou mais a sua atenção durante esta prática?</label>
+                <textarea id="regPerguntaStatus" rows="2" placeholder="Reflexão rápida (opcional)..."></textarea>
               </div>
 
               <div style="margin-bottom:12px;">
-                <button type="button" class="btn btn-ghost btn-sm" id="btnMaisDetalhesDiario" onclick="alternarDetalhesDiario()">+ Data, música/app e notas extras</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnMaisDetalhesDiario" onclick="alternarDetalhesDiario()">+ Data, música/app e BPM</button>
               </div>
 
               <div id="diarioDetalhesExtras" style="display:none;">
@@ -384,11 +408,6 @@
                     <label for="regBpm">BPM (opcional)</label>
                     <input type="number" id="regBpm" min="30" max="260" placeholder="Opcional">
                   </div>
-                </div>
-
-                <div class="field">
-                  <label for="regAnotacoes">Anotações livres adicionais</label>
-                  <textarea id="regAnotacoes" placeholder="Outras observações da sessão"></textarea>
                 </div>
               </div>
 
@@ -1066,53 +1085,83 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW EVOLUCAO (DASHBOARD) ==================== -->
+    <!-- ==================== VIEW EVOLUCAO (DASHBOARD AVANÇADO) ==================== -->
     <section id="view-evolucao" class="view">
       <div class="grid">
-        <div class="card">
-          <div class="row-between" style="flex-wrap:wrap;margin-bottom:12px;">
+        <div class="card hero-card">
+          <div class="row-between" style="flex-wrap:wrap;margin-bottom:10px;">
             <div>
-              <div class="label" style="margin-bottom:2px;">Dashboard de Evolução</div>
-              <h2 style="margin:0;">Indicadores Gerais</h2>
+              <div class="label" style="margin-bottom:2px;">Avaliação dos Seus Estudos</div>
+              <h2 style="margin:0;">Diagnóstico & Recomendações</h2>
             </div>
-            <div class="row-wrap">
-              <select id="filtroEscopoEvolucao" class="inline-select" onchange="alternarEscopoEvolucao()" style="min-width:118px;">
-                <option value="mes">Por mês</option>
-                <option value="total">Histórico total</option>
-              </select>
-              <input type="month" id="filtroMesEvolucao" onchange="renderizarDashboardEvolucao()" style="background:var(--surface-field);color:var(--text);border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;font-size:14px;">
+            <span class="pill pill-accent" id="evalEscopoTag">Mês atual</span>
+          </div>
+          <div id="evalDiagnosticoBox" class="eval-insight-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div>
+              <div class="label" style="margin-bottom:2px;">Consistência & Ritmo</div>
+              <p>Frequência diária, sequência ativa e evolução recente.</p>
             </div>
+            <span class="pill" id="evalSemanaDeltaBadge">Sem variação</span>
           </div>
 
           <div class="kpi-grid-4">
             <div class="stat-box">
-              <div class="stat-num" id="kpiSessoes">0</div>
-              <div class="stat-label">Sessões</div>
-              <div class="stat-sub" id="kpiDiasAtivos">0 dias ativos</div>
+              <div class="stat-num" id="evalStreakAtual">0d</div>
+              <div class="stat-label">Sequência Atual</div>
+              <div class="stat-sub" id="evalStreakSub">Comece hoje</div>
             </div>
             <div class="stat-box">
-              <div class="stat-num" id="kpiTempoTotal">0m</div>
-              <div class="stat-label">Tempo Praticado</div>
-              <div class="stat-sub" id="kpiMediaSessao">Média: 0 min</div>
+              <div class="stat-num" id="evalStreakRecorde">0d</div>
+              <div class="stat-label">Melhor Sequência</div>
+              <div class="stat-sub">Recorde histórico</div>
             </div>
             <div class="stat-box">
-              <div class="stat-num" id="kpiAulas">0/0</div>
-              <div class="stat-label">Aulas Concluídas</div>
-              <div class="stat-sub" id="kpiAulasPct">0% do acervo</div>
+              <div class="stat-num" id="evalSemanaAtual">0m</div>
+              <div class="stat-label">Últimos 7 dias</div>
+              <div class="stat-sub" id="evalSemanaAnteriorSub">Semana ant.: 0m</div>
             </div>
             <div class="stat-box">
-              <div class="stat-num" id="kpiRepertorio">0/0</div>
-              <div class="stat-label">Músicas Prontas</div>
-              <div class="stat-sub" id="kpiBpmMedioRep">BPM médio: 0%</div>
+              <div class="stat-num" id="evalMediaSemanal">0m</div>
+              <div class="stat-label">Média Semanal</div>
+              <div class="stat-sub">Últimas 8 semanas</div>
             </div>
           </div>
 
-          <div class="chart-wrap">
-            <div class="row-between" style="margin-bottom:8px;">
-              <strong style="font-size:13px;">Atividade Diária (Últimos 14 dias)</strong>
-              <span style="font-size:12px;color:var(--muted);" id="chart14Resumo">0 min</span>
+          <div class="eval-heatmap-wrap">
+            <div class="row-between">
+              <strong style="font-size:13px;">Mapa de Frequência (Últimos 28 dias)</strong>
+              <span style="font-size:12px;color:var(--muted);" id="evalHeatmapResumo">0 dias ativos</span>
             </div>
-            <div id="chart14DiasSvg"></div>
+            <div id="evalHeatmap28" class="eval-heatmap-grid"></div>
+            <div class="eval-heat-legend">
+              <span>Menos</span>
+              <span class="eval-heat-swatch" style="background:var(--surface-field);"></span>
+              <span class="eval-heat-swatch" style="background:rgba(250,204,21,0.22);"></span>
+              <span class="eval-heat-swatch" style="background:rgba(250,204,21,0.52);"></span>
+              <span class="eval-heat-swatch" style="background:rgba(250,204,21,0.82);"></span>
+              <span class="eval-heat-swatch" style="background:#22c55e;"></span>
+              <span>Mais</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="label">Pulso dos Instrumentos (Recência)</div>
+            <p style="margin-bottom:10px;font-size:12.5px;">Há quanto tempo cada instrumento foi praticado pela última vez.</p>
+            <div id="evalRecenciaInstBox" class="eval-recencia-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="row-between" style="margin-bottom:8px;">
+              <div class="label" style="margin:0;">Tendência Semanal (8 semanas)</div>
+              <span style="font-size:12px;color:var(--muted);" id="evalTendenciaResumo">0m total</span>
+            </div>
+            <div id="evalTendencia8SemSvg"></div>
           </div>
         </div>
 

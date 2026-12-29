@@ -1027,41 +1027,12 @@ function iniciarSessaoHoje() {
 }
 
 function renderizarHomeStudio() {
-  const diario = (APP_STATE && Array.isArray(APP_STATE.diarioCompleto)) ? APP_STATE.diarioCompleto : [];
-  const repertorio = (APP_STATE && Array.isArray(APP_STATE.repertorio)) ? APP_STATE.repertorio : [];
-
   const hoje = new Date();
-  const corte = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 6);
-  const corteIso = corte.getFullYear() + '-' + ('0' + (corte.getMonth() + 1)).slice(-2) + '-' + ('0' + corte.getDate()).slice(-2);
-
-  let minSemana = 0;
-  const diasSet = new Set();
-  diario.forEach(function(r) {
-    const dt = String(r['Data'] || '').slice(0, 10);
-    if (dt && dt >= corteIso) {
-      minSemana += Number(r['Minutos Praticados']) || 0;
-      diasSet.add(dt);
-    }
-  });
-
-  let emTreinoMemoria = 0;
-  repertorio.forEach(function(m) {
-    const prog = typeof lerProgressoMemorizacao === 'function' ? lerProgressoMemorizacao(m['ID Música']) : null;
-    const badge = (prog && typeof calcularNivelMemorizacao === 'function') ? calcularNivelMemorizacao(prog) : null;
-    if (badge && badge.nivel >= 1) emTreinoMemoria++;
-  });
-
-  const elMin = document.getElementById('homeKpiSemanaMin');
-  const elDias = document.getElementById('homeKpiDiasAtivos');
-  const elMem = document.getElementById('homeKpiMemoria');
   const elSaud = document.getElementById('homeSaudacao');
-  if (elMin) elMin.textContent = minSemana >= 60 ? (Math.floor(minSemana / 60) + 'h ' + (minSemana % 60) + 'm') : (minSemana + ' min');
-  if (elDias) elDias.textContent = diasSet.size + (diasSet.size === 1 ? ' dia' : ' dias');
-  if (elMem) elMem.textContent = String(emTreinoMemoria);
   if (elSaud) {
     const hora = hoje.getHours();
-    const saud = hora < 12 ? 'Bom dia' : (hora < 18 ? 'Boa tarde' : 'Boa noite');
-    elSaud.textContent = saud + ' — seu estúdio';
+    const saud = hora < 12 ? 'Bom dia, Julio!' : (hora < 18 ? 'Boa tarde, Julio!' : 'Boa noite, Julio!');
+    elSaud.textContent = saud;
   }
 
   renderizarHomeRepertorio();
@@ -2025,206 +1996,13 @@ document.addEventListener('keydown', function(ev) {
   }
 });
 
-// ==================== DIARIO (FULL CRUD + PERGUNTAS CONTEXTUAIS 5 STATUS) ====================
-const PERGUNTAS_DIARIO = {
-  Guitarra: {
-    Travado: [
-      'Em qual passagem ou mudança de posição o movimento interrompeu o pulso, e o que você percebeu acontecendo nas duas mãos nesse instante?',
-      'Que diferença sonora ou de tensão física apareceu entre tocar o trecho lentamente e tentar aproximá-lo do andamento desejado?'
-    ],
-    Oscilando: [
-      'Em quais momentos a clareza das notas ou a constância do ritmo se mantiveram estáveis, e o que mudou quando a execução perdeu regularidade?',
-      'Como a coordenação entre a palhetada e a digitação reagiu quando o trecho exigiu maior precisão?'
-    ],
-    Focado: [
-      'Que detalhe de articulação, limpeza de cordas ou sustentação do timbre você conseguiu observar com mais atenção hoje?',
-      'Como o som da frase se transformou ao longo das repetições conforme você refinava o ataque e a pressão nos trastes?'
-    ],
-    Evoluindo: [
-      'Qual passagem que antes exigia esforço consciente hoje respondeu com maior precisão, e o que mudou na sua forma de executá-la?',
-      'O que você percebeu de diferente na regularidade do pulso ou na definição do timbre em comparação às sessões anteriores?'
-    ],
-    Fluindo: [
-      'Que escolhas de dinâmica, timbre ou expressividade surgiram naturalmente quando a execução técnica deixou de exigir toda a sua atenção?',
-      'Qual trecho trouxe a sensação mais satisfatória de controle musical, e o que caracterizou o som que você conseguiu extrair ali?'
-    ]
-  },
-  'Violão': {
-    Travado: [
-      'Em qual troca de acorde ou padrão de mão direita o fluxo musical se quebrou, e qual movimento específico gerou maior resistência?',
-      'O que você notou na ressonância das cordas ou na postura da mão esquerda quando insistiu nesse trecho?'
-    ],
-    Oscilando: [
-      'Em que partes da música a levada se manteve regular e onde a acentuação ou a troca de acordes ainda perdeu firmeza?',
-      'Que diferença você ouviu no equilíbrio entre o som dos bordões e das cordas agudas ao longo da prática?'
-    ],
-    Focado: [
-      'Que aspecto da condução rítmica, do dedilhado ou da limpeza das pestanas ocupou sua escuta principal nesta sessão?',
-      'Como a projeção sonora e o equilíbrio entre acompanhamento e melodia responderam aos ajustes que você testou?'
-    ],
-    Evoluindo: [
-      'Qual transição de acordes ou padrão rítmico ganhou maior continuidade hoje, e o que você sentiu diferente na mão esquerda ou direita?',
-      'Que melhora na clareza do timbre ou na sustentação do andamento você notou ao revisitar esse material?'
-    ],
-    Fluindo: [
-      'Como a variação de intensidade e o controle do toque mudaram a intenção expressiva da música hoje?',
-      'Em qual momento você sentiu o violão respirando junto com o pulso da música, e o que contribuiu para essa unidade?'
-    ]
-  },
-  Bateria: {
-    Travado: [
-      'Em qual combinação entre mãos e pés a independência dos membros encontrou maior bloqueio, e qual membro tendeu a puxar ou atrasar o tempo?',
-      'O que você percebeu na consistência do pulso ou no rebote das baquetas quando tentou sustentar esse padrão?'
-    ],
-    Oscilando: [
-      'Em quais compassos o groove se manteve firme sobre o metrônomo e em que tipo de virada ou retomada o andamento oscilou?',
-      'Como se comportou o equilíbrio de volume entre bumbo, caixa e condução nos momentos mais exigentes?'
-    ],
-    Focado: [
-      'Que elemento do groove — precisão de subdivisão, acentuação, notas fantasmas ou controle de pedal — você investigou com maior detalhe hoje?',
-      'Como o som do kit e a sensação do pulso mudaram à medida que você buscou maior consistência entre os golpes?'
-    ],
-    Evoluindo: [
-      'Qual coordenação ou transição de virada respondeu com mais segurança hoje, e o que você percebeu diferente no seu controle motor?',
-      'Onde você notou maior estabilidade de andamento ou definição nas subdivisões em relação aos últimos estudos?'
-    ],
-    Fluindo: [
-      'Como a dinâmica, as intenções de acento e a musicalidade das viradas se comportaram quando o groove se estabilizou?',
-      'Que sensação física de relaxamento e controle de rebote permitiu sustentar o tempo com naturalidade hoje?'
-    ]
-  },
-  Piano: {
-    Travado: [
-      'Em qual passagem a coordenação entre mão esquerda e mão direita perdeu sincronia, e o que aconteceu com a leitura ou digitação nesse ponto?',
-      'Que sensação de rigidez nos dedos, punhos ou na condução dos acordes você percebeu ao enfrentar esse trecho?'
-    ],
-    Oscilando: [
-      'Em quais trechos o equilíbrio entre melodia e acompanhamento se manteve claro, e onde a precisão rítmica ou o dedilhado ainda vacilaram?',
-      'Como o uso do pedal de sustentação afetou a clareza harmônica das passagens que você praticou?'
-    ],
-    Focado: [
-      'Que detalhe de articulação, dedilhado, inversão de acordes ou controle de peso nas teclas você observou mais de perto hoje?',
-      'Como a sonoridade entre as duas mãos se equilibrou conforme você ajustou a intensidade de cada voz?'
-    ],
-    Evoluindo: [
-      'Qual passagem de independência entre as mãos ou encadeamento harmônico fluiu com maior segurança hoje, e o que mudou na sua execução?',
-      'Que avanço você percebeu na uniformidade do toque ou na fluidez da leitura e memorização?'
-    ],
-    Fluindo: [
-      'Que nuances de fraseado, dinâmica e pedal surgiram com naturalidade quando o texto musical já estava sob controle?',
-      'Qual trecho soou mais expressivo e equilibrado hoje, e o que caracterizou a sua interpretação nele?'
-    ]
-  },
-  Voz: {
-    Travado: [
-      'Em qual região da extensão vocal ou frase da música você sentiu maior esforço, perda de apoio ou instabilidade na afinação?',
-      'O que você percebeu na respiração, na abertura das vogais ou na tensão de garganta e mandíbula nesses momentos?'
-    ],
-    Oscilando: [
-      'Em quais trechos a emissão soou mais livre e afinada, e em que passagens a projeção ou a troca de registro ainda oscilaram?',
-      'Como o controle do fôlego influenciou o final das frases mais longas ou exigentes?'
-    ],
-    Focado: [
-      'Que aspecto da emissão vocal — apoio respiratório, ressonância, dicção ou precisão de afinação — guiou a sua escuta nesta prática?',
-      'Que diferença sonora você percebeu ao ajustar a postura, o fluxo de ar ou a articulação das sílabas?'
-    ],
-    Evoluindo: [
-      'Qual região, passagem de registro ou frase musical respondeu com menos esforço e mais estabilidade hoje?',
-      'O que você ouviu de diferente na clareza do timbre ou na segurança da afinação em comparação às práticas anteriores?'
-    ],
-    Fluindo: [
-      'Como a liberdade vocal permitiu explorar intenção, dinâmica e interpretação do texto ao longo da música?',
-      'Em qual momento a emissão pareceu mais natural e conectada à emoção da melodia, e como isso se refletiu no som?'
-    ]
-  },
-  Baixo: {
-    Travado: [
-      'Em qual trecho a precisão do tempo ou o abafamento das cordas soltas comprometeu a limpeza da linha de baixo?',
-      'O que você percebeu na resistência da mão esquerda ou na regularidade do ataque da mão direita?'
-    ],
-    Oscilando: [
-      'Em quais momentos a linha se encaixou de forma sólida no pulso, e onde a duração das notas ou a articulação ainda variaram?',
-      'Como se comportou o equilíbrio de volume entre as cordas mais graves e as mais agudas?'
-    ],
-    Focado: [
-      'Que detalhe de sustentação das notas, abafamento entre ataques ou condução harmônica você trabalhou com mais atenção?',
-      'Como a sensação de peso e firmeza do groove mudou conforme você refinou o ataque dos dedos?'
-    ],
-    Evoluindo: [
-      'Qual passagem de linha de baixo ou salto de cordas ganhou maior limpeza e definição hoje?',
-      'O que você notou de mais sólido na sua conexão com o pulso e no preenchimento harmônico?'
-    ],
-    Fluindo: [
-      'Como a variação de dinâmica e a escolha da duração de cada nota deram mais balanço e intenção à música hoje?',
-      'Qual trecho trouxe a melhor sensação de sustentação rítmica e harmônica durante a prática?'
-    ]
-  },
-  Ukulele: {
-    Travado: [
-      'Em qual mudança de acorde ou padrão de batida o movimento travou, e qual dedo ou gesto gerou maior atraso?',
-      'O que você observou na clareza das cordas e no posicionamento da mão esquerda nesse trecho?'
-    ],
-    Oscilando: [
-      'Em que partes a condução rítmica manteve regularidade e onde a troca de acordes ainda interrompeu a fluidez?',
-      'Como variou a projeção e o brilho do som entre as batidas para baixo e para cima?'
-    ],
-    Focado: [
-      'Que aspecto da batida, do dedilhado ou da limpeza dos acordes concentrou a sua atenção nesta sessão?',
-      'Como o som do instrumento respondeu às mudanças de leveza e precisão na mão direita?'
-    ],
-    Evoluindo: [
-      'Qual sequência de acordes ou levada ganhou maior agilidade e continuidade hoje?',
-      'Que diferença você ouviu na nitidez do timbre em comparação às práticas anteriores?'
-    ],
-    Fluindo: [
-      'Que nuances de ritmo e dinâmica tornaram o acompanhamento mais musical hoje?',
-      'Qual trecho soou mais equilibrado e prazeroso de sustentar do início ao fim?'
-    ]
-  },
-  Kalimba: {
-    Travado: [
-      'Em qual sequência de lâminas a alternância entre os polegares gerou hesitação ou erro de nota?',
-      'O que você percebeu na consistência do ataque e na leitura da distribuição das notas?'
-    ],
-    Oscilando: [
-      'Em quais frases a melodia soou uniforme e onde o ritmo ou a precisão dos polegares ainda oscilaram?',
-      'Como variou o volume entre as notas mais graves e as mais agudas ao longo do trecho?'
-    ],
-    Focado: [
-      'Que detalhe de equilíbrio de volume, sustentação da ressonância ou precisão entre os polegares você observou hoje?',
-      'Como a clareza da melodia mudou conforme você controlou a força de cada toque?'
-    ],
-    Evoluindo: [
-      'Qual fraseado ou padrão de alternância de polegares respondeu com mais segurança hoje?',
-      'Que melhora você percebeu na fluidez do andamento e na uniformidade do timbre?'
-    ],
-    Fluindo: [
-      'Como a delicadeza do toque e o controle de dinâmica enriqueceram a atmosfera da música hoje?',
-      'Qual passagem soou mais orgânica e expressiva durante a sessão?'
-    ]
-  },
-  default: {
-    Travado: [
-      'Qual conceito, trecho ou etapa gerou maior dificuldade de compreensão ou aplicação prática hoje?',
-      'O que exatamente ficou confuso ou incompleto na forma como você ouviu ou estruturou esse conteúdo?'
-    ],
-    Oscilando: [
-      'Quais partes do estudo ficaram claras com facilidade e onde a aplicação prática ainda exigiu hesitação?',
-      'Que padrão ou relação musical você começou a perceber, mas ainda precisa observar com mais calma?'
-    ],
-    Focado: [
-      'Qual relação musical, estrutura ou detalhe sonoro você investigou com maior profundidade nesta sessão?',
-      'Como essa observação mudou a forma como você escuta ou organiza o material estudado?'
-    ],
-    Evoluindo: [
-      'Qual conceito ou habilidade passou a fazer sentido prático hoje, e como isso se manifestou na sua escuta ou produção?',
-      'Que conexão nova você percebeu entre este estudo e o seu repertório ou seus instrumentos?'
-    ],
-    Fluindo: [
-      'Que ideias musicais, arranjos ou conexões criativas surgiram com naturalidade durante a sessão?',
-      'O que mais se destacou no resultado sonoro ou analítico que você alcançou hoje?'
-    ]
-  }
+// ==================== DIARIO (FULL CRUD + 1 PERGUNTA GENÉRICA POR STATUS) ====================
+const PERGUNTAS_STATUS_DIARIO = {
+  Travado: 'Em qual ponto específico a prática perdeu fluidez hoje, e o que você percebeu acontecendo nesse momento?',
+  Oscilando: 'O que se manteve consistente ao longo da sessão e em quais momentos a execução ainda perdeu estabilidade?',
+  Focado: 'Qual detalhe da sua execução ou escuta concentrou mais a sua atenção durante esta prática?',
+  Evoluindo: 'O que você sentiu responder com mais segurança hoje em comparação às sessões anteriores?',
+  Fluindo: 'Em que momento a prática soou mais natural e musical, e o que mais te agradou no resultado de hoje?'
 };
 
 function normalizarStatusDiario(valor) {
@@ -2235,15 +2013,9 @@ function normalizarStatusDiario(valor) {
 }
 
 function atualizarPerguntasDiario() {
-  const selInst = document.getElementById('regInstrumento');
-  const inst = selInst ? selInst.value : 'default';
   const status = normalizarStatusDiario(SENSACAO_SELECIONADA);
-  const blocoInst = PERGUNTAS_DIARIO[inst] || PERGUNTAS_DIARIO.default;
-  const par = blocoInst[status] || PERGUNTAS_DIARIO.default.Focado;
-  const l1 = document.getElementById('labelPergunta1');
-  const l2 = document.getElementById('labelPergunta2');
-  if (l1) l1.textContent = '1. ' + par[0];
-  if (l2) l2.textContent = '2. ' + par[1];
+  const label = document.getElementById('labelPerguntaStatus');
+  if (label) label.textContent = PERGUNTAS_STATUS_DIARIO[status] || PERGUNTAS_STATUS_DIARIO.Focado;
 }
 
 function selecionarSensacao(botao) {
@@ -2275,10 +2047,8 @@ function editarPraticaSalva(btn) {
   document.getElementById('regBpm').value = item['BPM Alcançado'] || '';
   document.getElementById('regMusicaApp').value = item['Música ou App Externo'] || '';
   document.getElementById('regAnotacoes').value = item['Anotações'] || '';
-  const p1 = document.getElementById('regPergunta1');
-  const p2 = document.getElementById('regPergunta2');
-  if (p1) p1.value = '';
-  if (p2) p2.value = '';
+  const pSt = document.getElementById('regPerguntaStatus');
+  if (pSt) pSt.value = '';
   definirSensacaoUI(item['Sensação']);
 
   document.getElementById('diarioDetalhesExtras').style.display = 'block';
@@ -2297,10 +2067,8 @@ function cancelarEdicaoDiario() {
   document.getElementById('formDiario').reset();
   document.getElementById('regData').value = APP_STATE.dataIso;
   document.getElementById('regMinutos').value = '30';
-  const p1 = document.getElementById('regPergunta1');
-  const p2 = document.getElementById('regPergunta2');
-  if (p1) p1.value = '';
-  if (p2) p2.value = '';
+  const pSt = document.getElementById('regPerguntaStatus');
+  if (pSt) pSt.value = '';
   definirSensacaoUI('Focado');
   document.getElementById('diarioEditTag').style.display = 'none';
   document.getElementById('btnCancelarEdicaoDiario').style.display = 'none';
@@ -2409,16 +2177,13 @@ function enviarDiario(event) {
   const idEdit = document.getElementById('regIdEdit').value;
   btn.disabled = true; btn.textContent = 'Salvando...';
 
-  const r1 = (document.getElementById('regPergunta1') ? document.getElementById('regPergunta1').value : '').trim();
-  const r2 = (document.getElementById('regPergunta2') ? document.getElementById('regPergunta2').value : '').trim();
-  const l1 = (document.getElementById('labelPergunta1') ? document.getElementById('labelPergunta1').textContent : '').replace(/^\d+\.\s*/, '');
-  const l2 = (document.getElementById('labelPergunta2') ? document.getElementById('labelPergunta2').textContent : '').replace(/^\d+\.\s*/, '');
-  const extra = (document.getElementById('regAnotacoes') ? document.getElementById('regAnotacoes').value : '').trim();
+  const registroLivre = (document.getElementById('regAnotacoes') ? document.getElementById('regAnotacoes').value : '').trim();
+  const respStatus = (document.getElementById('regPerguntaStatus') ? document.getElementById('regPerguntaStatus').value : '').trim();
+  const pergStatus = (document.getElementById('labelPerguntaStatus') ? document.getElementById('labelPerguntaStatus').textContent : '').trim();
 
   const partesNotas = [];
-  if (r1) partesNotas.push('• ' + l1 + '\n' + r1);
-  if (r2) partesNotas.push('• ' + l2 + '\n' + r2);
-  if (extra) partesNotas.push(extra);
+  if (registroLivre) partesNotas.push(registroLivre);
+  if (respStatus) partesNotas.push('• ' + pergStatus + '\n' + respStatus);
   const anotacoesCombinadas = partesNotas.join('\n\n').slice(0, 3900);
 
   const payload = {
@@ -5294,7 +5059,7 @@ function renderizarDashboardEvolucao() {
   let totalMinutos = 0;
   const diasUnicos = {};
   const porInstrumento = {};
-  const sensacoes = { 'Leve': 0, 'Desafiador': 0, 'Travado': 0 };
+  const sensacoes = { 'Fluindo': 0, 'Evoluindo': 0, 'Focado': 0, 'Oscilando': 0, 'Travado': 0 };
   let qtdRotina = 0, qtdLivre = 0, somaBpm = 0, qtdBpm = 0;
 
   (APP_STATE.instrumentos || []).forEach(function(inst) {
@@ -5315,7 +5080,8 @@ function renderizarDashboardEvolucao() {
     porInstrumento[nome].sessoes += 1;
     porInstrumento[nome].minutos += min;
 
-    if (sensacoes.hasOwnProperty(item['Sensação'])) sensacoes[item['Sensação']] += 1;
+    const stNorm = normalizarStatusDiario(item['Sensação']);
+    if (sensacoes.hasOwnProperty(stNorm)) sensacoes[stNorm] += 1;
     if (item['Tipo de Registro'] === 'Treino Livre') qtdLivre++; else qtdRotina++;
     const bpmVal = Number(item['BPM Alcançado']);
     if (bpmVal > 0) { somaBpm += bpmVal; qtdBpm++; }
@@ -5373,6 +5139,9 @@ function renderizarDashboardEvolucao() {
   // 4. Gráfico 14 dias (SVG)
   renderizarGrafico14Dias(diarioTodos);
 
+  // 4b. Evolução Avançada (Diagnóstico, Consistência, Heatmap 28d, Recência e Tendência 8 semanas)
+  renderizarEvolucaoAvancada(diarioTodos, registros, escopo, mesFiltro, porInstrumento, sensacoes);
+
   // 5. Distribuição por Instrumento
   const chavesInst = Object.keys(porInstrumento).sort(function(a, b) {
     return porInstrumento[b].minutos - porInstrumento[a].minutos;
@@ -5395,29 +5164,35 @@ function renderizarDashboardEvolucao() {
     }).join('');
   }
 
-  // 6. Avaliação e Perfil das Sessões
-  const totalSens = sensacoes['Leve'] + sensacoes['Desafiador'] + sensacoes['Travado'];
-  const pLeve = totalSens ? Math.round((sensacoes['Leve'] / totalSens) * 100) : 0;
-  const pDesaf = totalSens ? Math.round((sensacoes['Desafiador'] / totalSens) * 100) : 0;
-  const pTrav = totalSens ? Math.max(0, 100 - pLeve - pDesaf) : 0;
+  // 6. Avaliação e Perfil das Sessões (5 status)
+  const totalSens = sensacoes.Fluindo + sensacoes.Evoluindo + sensacoes.Focado + sensacoes.Oscilando + sensacoes.Travado;
+  const pFlu = totalSens ? Math.round((sensacoes.Fluindo / totalSens) * 100) : 0;
+  const pEvo = totalSens ? Math.round((sensacoes.Evoluindo / totalSens) * 100) : 0;
+  const pFoc = totalSens ? Math.round((sensacoes.Focado / totalSens) * 100) : 0;
+  const pOsc = totalSens ? Math.round((sensacoes.Oscilando / totalSens) * 100) : 0;
+  const pTrav = totalSens ? Math.max(0, 100 - pFlu - pEvo - pFoc - pOsc) : 0;
   const mediaBpm = qtdBpm ? Math.round(somaBpm / qtdBpm) + ' BPM' : '-';
 
   document.getElementById('perfilSessoesContainer').innerHTML =
     '<div style="margin-bottom:14px;">' +
-      '<div class="bar-header"><span>Avaliação das sessões</span><span>' + totalSens + ' avaliadas</span></div>' +
+      '<div class="bar-header"><span>Clima das sessões</span><span>' + totalSens + ' avaliadas</span></div>' +
       '<div class="stacked-bar">' +
-        '<div class="stacked-seg" style="width:' + pLeve + '%;background:#22c55e;"></div>' +
-        '<div class="stacked-seg" style="width:' + pDesaf + '%;background:#facc15;"></div>' +
+        '<div class="stacked-seg" style="width:' + pFlu + '%;background:#22c55e;"></div>' +
+        '<div class="stacked-seg" style="width:' + pEvo + '%;background:#38bdf8;"></div>' +
+        '<div class="stacked-seg" style="width:' + pFoc + '%;background:#facc15;"></div>' +
+        '<div class="stacked-seg" style="width:' + pOsc + '%;background:#f59e0b;"></div>' +
         '<div class="stacked-seg" style="width:' + pTrav + '%;background:#ef4444;"></div>' +
       '</div>' +
       '<div class="legend-row">' +
-        '<span class="legend-item"><span class="legend-dot" style="background:#22c55e;"></span>Leve: ' + sensacoes['Leve'] + ' (' + pLeve + '%)</span>' +
-        '<span class="legend-item"><span class="legend-dot" style="background:#facc15;"></span>Desafiador: ' + sensacoes['Desafiador'] + ' (' + pDesaf + '%)</span>' +
-        '<span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>Travado: ' + sensacoes['Travado'] + ' (' + pTrav + '%)</span>' +
+        '<span class="legend-item"><span class="legend-dot" style="background:#22c55e;"></span>Fluindo: ' + sensacoes.Fluindo + '</span>' +
+        '<span class="legend-item"><span class="legend-dot" style="background:#38bdf8;"></span>Evoluindo: ' + sensacoes.Evoluindo + '</span>' +
+        '<span class="legend-item"><span class="legend-dot" style="background:#facc15;"></span>Focado: ' + sensacoes.Focado + '</span>' +
+        '<span class="legend-item"><span class="legend-dot" style="background:#f59e0b;"></span>Oscilando: ' + sensacoes.Oscilando + '</span>' +
+        '<span class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span>Travado: ' + sensacoes.Travado + '</span>' +
       '</div>' +
     '</div>' +
     '<div class="form-grid-3">' +
-      '<div class="stat-box"><div class="stat-num" style="font-size:20px;">' + qtdRotina + '</div><div class="stat-label">Rotina</div></div>' +
+      '<div class="stat-box"><div class="stat-num" style="font-size:20px;">' + qtdRotina + '</div><div class="stat-label">Dirigidas</div></div>' +
       '<div class="stat-box"><div class="stat-num" style="font-size:20px;">' + qtdLivre + '</div><div class="stat-label">Livre</div></div>' +
       '<div class="stat-box"><div class="stat-num" style="font-size:20px;">' + mediaBpm + '</div><div class="stat-label">BPM Médio</div></div>' +
     '</div>';
@@ -5538,6 +5313,369 @@ function renderizarGrafico14Dias(diarioTodos) {
 
   svg += '</svg>';
   document.getElementById('chart14DiasSvg').innerHTML = svg;
+}
+
+function renderizarEvolucaoAvancada(diarioTodos, registros, escopo, mesFiltro, porInstrumento, sensacoes) {
+  const escopoTag = document.getElementById('evalEscopoTag');
+  if (escopoTag) escopoTag.textContent = escopo === 'total' ? 'Histórico total' : ('Mês: ' + mesFiltro);
+
+  const hojeIso = (APP_STATE && APP_STATE.dataIso) ? APP_STATE.dataIso : new Date().toISOString().slice(0, 10);
+  const hojeDate = new Date(hojeIso + 'T12:00:00');
+  const msDia = 24 * 60 * 60 * 1000;
+
+  function dateParaIso(dt) {
+    return dt.getFullYear() + '-' + ('0' + (dt.getMonth() + 1)).slice(-2) + '-' + ('0' + dt.getDate()).slice(-2);
+  }
+
+  // Mapa diário de minutos e última prática por instrumento
+  const mapaMinDia = {};
+  const ultimaDataPorInst = {};
+  const sessoesTotalPorInst = {};
+
+  (diarioTodos || []).forEach(function(item) {
+    const dt = String(item['Data'] || '').slice(0, 10);
+    if (!dt) return;
+    const min = Number(item['Minutos Praticados']) || 0;
+    mapaMinDia[dt] = (mapaMinDia[dt] || 0) + min;
+    const inst = item['Instrumento'] || '';
+    if (inst) {
+      sessoesTotalPorInst[inst] = (sessoesTotalPorInst[inst] || 0) + 1;
+      if (!ultimaDataPorInst[inst] || dt > ultimaDataPorInst[inst]) {
+        ultimaDataPorInst[inst] = dt;
+      }
+    }
+  });
+
+  // 1. Sequência atual (streak) e recorde histórico
+  const datasOrdenadas = Object.keys(mapaMinDia).filter(function(k) { return mapaMinDia[k] > 0; }).sort();
+  let streakRecorde = 0;
+  let seqTemp = 0;
+  let prevTime = null;
+  datasOrdenadas.forEach(function(iso) {
+    const t = new Date(iso + 'T12:00:00').getTime();
+    if (prevTime !== null && Math.round((t - prevTime) / msDia) === 1) {
+      seqTemp++;
+    } else {
+      seqTemp = 1;
+    }
+    if (seqTemp > streakRecorde) streakRecorde = seqTemp;
+    prevTime = t;
+  });
+
+  let streakAtual = 0;
+  const ontemIso = dateParaIso(new Date(hojeDate.getTime() - msDia));
+  let cursor = mapaMinDia[hojeIso] > 0 ? new Date(hojeDate.getTime()) : (mapaMinDia[ontemIso] > 0 ? new Date(hojeDate.getTime() - msDia) : null);
+  while (cursor && mapaMinDia[dateParaIso(cursor)] > 0) {
+    streakAtual++;
+    cursor = new Date(cursor.getTime() - msDia);
+  }
+
+  // 2. Comparação 7 dias atuais vs 7 dias anteriores + média das últimas 8 semanas
+  let minSemAtual = 0, minSemAnt = 0;
+  for (let i = 0; i < 7; i++) {
+    minSemAtual += mapaMinDia[dateParaIso(new Date(hojeDate.getTime() - i * msDia))] || 0;
+    minSemAnt += mapaMinDia[dateParaIso(new Date(hojeDate.getTime() - (i + 7) * msDia))] || 0;
+  }
+
+  const semanas8 = [];
+  let soma8Sem = 0;
+  for (let s = 7; s >= 0; s--) {
+    let somaSem = 0;
+    const fimSem = new Date(hojeDate.getTime() - s * 7 * msDia);
+    for (let d = 0; d < 7; d++) {
+      somaSem += mapaMinDia[dateParaIso(new Date(fimSem.getTime() - d * msDia))] || 0;
+    }
+    soma8Sem += somaSem;
+    semanas8.push({
+      label: ('0' + fimSem.getDate()).slice(-2) + '/' + ('0' + (fimSem.getMonth() + 1)).slice(-2),
+      min: somaSem
+    });
+  }
+  const mediaSemanal8 = Math.round(soma8Sem / 8);
+
+  const elStAtual = document.getElementById('evalStreakAtual');
+  const elStSub = document.getElementById('evalStreakSub');
+  const elStRec = document.getElementById('evalStreakRecorde');
+  const elSemAt = document.getElementById('evalSemanaAtual');
+  const elSemAnt = document.getElementById('evalSemanaAnteriorSub');
+  const elMedSem = document.getElementById('evalMediaSemanal');
+  const elDelta = document.getElementById('evalSemanaDeltaBadge');
+
+  if (elStAtual) elStAtual.textContent = streakAtual + 'd';
+  if (elStSub) elStSub.textContent = streakAtual > 0 ? (mapaMinDia[hojeIso] > 0 ? 'Hoje garantido ✓' : 'Pratique hoje p/ manter') : 'Comece uma nova sequência';
+  if (elStRec) elStRec.textContent = streakRecorde + 'd';
+  if (elSemAt) elSemAt.textContent = formatarDuracaoHoras(minSemAtual);
+  if (elSemAnt) elSemAnt.textContent = 'Semana ant.: ' + formatarDuracaoHoras(minSemAnt);
+  if (elMedSem) elMedSem.textContent = formatarDuracaoHoras(mediaSemanal8);
+
+  if (elDelta) {
+    if (minSemAnt === 0 && minSemAtual > 0) {
+      elDelta.textContent = '↑ Semana ativa';
+      elDelta.className = 'pill pill-ok';
+    } else if (minSemAnt > 0) {
+      const pctDiff = Math.round(((minSemAtual - minSemAnt) / minSemAnt) * 100);
+      elDelta.textContent = (pctDiff >= 0 ? '↑ +' : '↓ ') + pctDiff + '% vs. semana anterior';
+      elDelta.className = 'pill ' + (pctDiff >= 0 ? 'pill-ok' : 'pill-warn');
+    } else {
+      elDelta.textContent = 'Sem registros recentes';
+      elDelta.className = 'pill';
+    }
+  }
+
+  // 3. Mapa de Frequência (28 dias)
+  const heatEl = document.getElementById('evalHeatmap28');
+  const heatRes = document.getElementById('evalHeatmapResumo');
+  if (heatEl) {
+    let diasAtivos28 = 0;
+    const cells = [];
+    for (let i = 27; i >= 0; i--) {
+      const d = new Date(hojeDate.getTime() - i * msDia);
+      const iso = dateParaIso(d);
+      const min = mapaMinDia[iso] || 0;
+      if (min > 0) diasAtivos28++;
+      let lvl = '';
+      if (min >= 60) lvl = 'lvl-4';
+      else if (min >= 40) lvl = 'lvl-3';
+      else if (min >= 20) lvl = 'lvl-2';
+      else if (min > 0) lvl = 'lvl-1';
+      const dataBr = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2);
+      cells.push('<div class="eval-heat-cell ' + lvl + '" title="' + dataBr + ': ' + min + ' min">' + (min > 0 ? min : '') + '</div>');
+    }
+    heatEl.innerHTML = cells.join('');
+    if (heatRes) heatRes.textContent = diasAtivos28 + ' de 28 dias ativos (' + Math.round((diasAtivos28 / 28) * 100) + '%)';
+  }
+
+  // 4. Pulso dos Instrumentos (Recência)
+  const ativos = obterListaInstrumentosAtivos(false);
+  const recenciaList = ativos.map(function(nome) {
+    const ult = ultimaDataPorInst[nome] || '';
+    const diasSem = ult ? Math.max(0, Math.round((hojeDate.getTime() - new Date(ult + 'T12:00:00').getTime()) / msDia)) : null;
+    return {
+      nome: nome,
+      ultimaData: ult,
+      diasSem: diasSem,
+      totalSessoes: sessoesTotalPorInst[nome] || 0,
+      minPeriodo: (porInstrumento[nome] && porInstrumento[nome].minutos) || 0
+    };
+  }).sort(function(a, b) {
+    if (a.diasSem === null && b.diasSem === null) return 0;
+    if (a.diasSem === null) return 1;
+    if (b.diasSem === null) return -1;
+    return b.diasSem - a.diasSem;
+  });
+
+  const recBox = document.getElementById('evalRecenciaInstBox');
+  if (recBox) {
+    if (!recenciaList.length) {
+      recBox.innerHTML = '<p>Nenhum instrumento ativo configurado.</p>';
+    } else {
+      recBox.innerHTML = recenciaList.map(function(r) {
+        let txtRec = 'Sem registros';
+        let dotCls = 'eval-dot-idle';
+        let pillCls = 'pill';
+        if (r.diasSem === 0) { txtRec = 'Hoje'; dotCls = 'eval-dot-ok'; pillCls = 'pill pill-ok'; }
+        else if (r.diasSem === 1) { txtRec = 'Ontem'; dotCls = 'eval-dot-ok'; pillCls = 'pill pill-ok'; }
+        else if (r.diasSem !== null && r.diasSem <= 4) { txtRec = 'Há ' + r.diasSem + ' dias'; dotCls = 'eval-dot-ok'; pillCls = 'pill'; }
+        else if (r.diasSem !== null && r.diasSem <= 10) { txtRec = 'Há ' + r.diasSem + ' dias'; dotCls = 'eval-dot-warn'; pillCls = 'pill pill-warn'; }
+        else if (r.diasSem !== null) { txtRec = 'Há ' + r.diasSem + ' dias'; dotCls = 'eval-dot-alert'; pillCls = 'pill pill-danger'; }
+
+        return '<div class="eval-recencia-row">' +
+          '<div class="eval-recencia-left">' +
+            '<span class="eval-dot-status ' + dotCls + '"></span>' +
+            '<div>' +
+              '<strong style="font-size:13.5px;">' + emojiInst(r.nome) + '</strong>' +
+              '<div style="font-size:11.5px;color:var(--muted);">' + r.totalSessoes + (r.totalSessoes === 1 ? ' sessão no histórico' : ' sessões no histórico') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<span class="' + pillCls + '">' + txtRec + '</span>' +
+        '</div>';
+      }).join('');
+    }
+  }
+
+  // 5. Tendência Semanal (8 semanas) em SVG
+  const tendEl = document.getElementById('evalTendencia8SemSvg');
+  const tendRes = document.getElementById('evalTendenciaResumo');
+  if (tendRes) tendRes.textContent = formatarDuracaoHoras(soma8Sem) + ' em 8 semanas';
+  if (tendEl) {
+    const w = 440, h = 152, padX = 24, padTop = 22, chartH = 92;
+    const maxS = Math.max(60, Math.max.apply(null, semanas8.map(function(x) { return x.min; })));
+    const stepX = (w - padX * 2) / 7;
+    const claro = ehTemaClaro();
+    const gridCor = claro ? '#e4e4e7' : '#27272a';
+    const lineCor = claro ? '#ca8a04' : '#facc15';
+    const fillCor = claro ? 'rgba(234,179,8,0.16)' : 'rgba(250,204,21,0.16)';
+    const txtVal = claro ? '#27272a' : '#e4e4e7';
+    const txtAxis = claro ? '#71717a' : '#a1a1aa';
+
+    const pts = semanas8.map(function(s, idx) {
+      return {
+        x: Math.round(padX + idx * stepX),
+        y: Math.round(padTop + chartH - (s.min / maxS) * chartH),
+        min: s.min,
+        label: s.label
+      };
+    });
+
+    const linePath = pts.map(function(p, i) { return (i === 0 ? 'M' : 'L') + p.x + ' ' + p.y; }).join(' ');
+    const areaPath = linePath + ' L' + pts[pts.length - 1].x + ' ' + (padTop + chartH) + ' L' + pts[0].x + ' ' + (padTop + chartH) + ' Z';
+
+    let svg8 = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="display:block;height:auto;">';
+    svg8 += '<line x1="' + padX + '" y1="' + (padTop + chartH) + '" x2="' + (w - padX) + '" y2="' + (padTop + chartH) + '" stroke="' + gridCor + '" stroke-width="1"/>';
+    svg8 += '<line x1="' + padX + '" y1="' + (padTop + chartH / 2) + '" x2="' + (w - padX) + '" y2="' + (padTop + chartH / 2) + '" stroke="' + gridCor + '" stroke-dasharray="3 3" stroke-width="1"/>';
+    svg8 += '<path d="' + areaPath + '" fill="' + fillCor + '"/>';
+    svg8 += '<path d="' + linePath + '" fill="none" stroke="' + lineCor + '" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>';
+    pts.forEach(function(p) {
+      svg8 += '<circle cx="' + p.x + '" cy="' + p.y + '" r="4" fill="' + lineCor + '"/>';
+      if (p.min > 0) {
+        svg8 += '<text x="' + p.x + '" y="' + (p.y - 8) + '" fill="' + txtVal + '" font-size="10" font-weight="700" text-anchor="middle">' + p.min + 'm</text>';
+      }
+      svg8 += '<text x="' + p.x + '" y="' + (h - 8) + '" fill="' + txtAxis + '" font-size="9.5" text-anchor="middle">' + p.label + '</text>';
+    });
+    svg8 += '</svg>';
+    tendEl.innerHTML = svg8;
+  }
+
+  // 6. Diagnóstico Inteligente & Recomendações
+  const diagBox = document.getElementById('evalDiagnosticoBox');
+  if (!diagBox) return;
+
+  const insights = [];
+
+  // 6a. Instrumentos em pausa prolongada
+  const pausados = recenciaList.filter(function(r) { return r.diasSem !== null && r.diasSem >= 5; });
+  const nuncaRegistrados = recenciaList.filter(function(r) { return r.diasSem === null; });
+  if (pausados.length) {
+    const topPausado = pausados[0];
+    const outros = pausados.slice(1, 3).map(function(x) { return x.nome + ' (' + x.diasSem + 'd)'; });
+    insights.push({
+      tone: topPausado.diasSem >= 10 ? 'tone-alert' : 'tone-warn',
+      icon: '⏳',
+      title: topPausado.nome + ' em pausa há ' + topPausado.diasSem + ' dias',
+      desc: 'Uma retomada breve de 15 minutos ajuda a reativar a coordenação e evitar perda de fluência' +
+        (outros.length ? '. Também merecem atenção: ' + outros.join(' e ') + '.' : '.')
+    });
+  } else if (nuncaRegistrados.length && diarioTodos.length > 0) {
+    const nomesSem = nuncaRegistrados.slice(0, 3).map(function(x) { return x.nome; }).join(', ');
+    insights.push({
+      tone: 'tone-info',
+      icon: '🧭',
+      title: 'Instrumentos ainda sem histórico',
+      desc: 'Você ainda não registrou sessões de ' + nomesSem + '. Quando praticá-los, inclua no Diário para acompanhar o equilíbrio da sua rotina.'
+    });
+  }
+
+  // 6b. Cadência semanal e sequência
+  if (minSemAtual > 0 && minSemAnt > 0) {
+    const diff = Math.round(((minSemAtual - minSemAnt) / minSemAnt) * 100);
+    if (diff >= 15) {
+      insights.push({
+        tone: 'tone-ok',
+        icon: '📈',
+        title: 'Ritmo em ascensão nesta semana',
+        desc: 'Você acumulou ' + formatarDuracaoHoras(minSemAtual) + ' nos últimos 7 dias — ' + diff + '% acima da semana anterior (' + formatarDuracaoHoras(minSemAnt) + ').' +
+          (streakAtual >= 3 ? ' Sua sequência atual já soma ' + streakAtual + ' dias seguidos.' : '')
+      });
+    } else if (diff <= -25) {
+      insights.push({
+        tone: 'tone-warn',
+        icon: '📉',
+        title: 'Volume reduzido em relação à semana passada',
+        desc: 'Foram ' + formatarDuracaoHoras(minSemAtual) + ' nos últimos 7 dias contra ' + formatarDuracaoHoras(minSemAnt) + ' na semana anterior. Sessões mais curtas e frequentes costumam destravar a constância.'
+      });
+    } else {
+      insights.push({
+        tone: 'tone-ok',
+        icon: '🎯',
+        title: 'Constância estável na semana',
+        desc: 'Você manteve ' + formatarDuracaoHoras(minSemAtual) + ' nos últimos 7 dias, em linha com sua média recente de ' + formatarDuracaoHoras(mediaSemanal8) + ' por semana.'
+      });
+    }
+  } else if (minSemAtual > 0) {
+    insights.push({
+      tone: 'tone-ok',
+      icon: '🔥',
+      title: 'Semana em movimento',
+      desc: 'Você já somou ' + formatarDuracaoHoras(minSemAtual) + ' nos últimos 7 dias' + (streakAtual >= 2 ? ', mantendo ' + streakAtual + ' dias consecutivos de prática.' : '.')
+    });
+  } else {
+    insights.push({
+      tone: 'tone-info',
+      icon: '🎹',
+      title: 'Sem registros nos últimos 7 dias',
+      desc: 'Assim que registrar uma nova sessão no Diário, o painel volta a mapear seu ritmo semanal e sua sequência ativa.'
+    });
+  }
+
+  // 6c. Equilíbrio entre instrumentos no período
+  const instComTempo = Object.keys(porInstrumento)
+    .map(function(k) { return { nome: k, min: porInstrumento[k].minutos }; })
+    .filter(function(x) { return x.min > 0; })
+    .sort(function(a, b) { return b.min - a.min; });
+  const totalMinPer = instComTempo.reduce(function(acc, x) { return acc + x.min; }, 0);
+  if (instComTempo.length >= 2 && totalMinPer > 0) {
+    const pctTop = Math.round((instComTempo[0].min / totalMinPer) * 100);
+    if (pctTop >= 70) {
+      insights.push({
+        tone: 'tone-info',
+        icon: '⚖️',
+        title: 'Foco concentrado em ' + instComTempo[0].nome + ' (' + pctTop + '%)',
+        desc: 'A maior parte do tempo no período foi dedicada a ' + instComTempo[0].nome + '. Se a intenção for desenvolver múltiplas frentes em paralelo, vale reservar blocos curtos para os demais instrumentos.'
+      });
+    }
+  }
+
+  // 6d. Clima das sessões
+  const totS = sensacoes.Fluindo + sensacoes.Evoluindo + sensacoes.Focado + sensacoes.Oscilando + sensacoes.Travado;
+  if (totS >= 3) {
+    const positivas = sensacoes.Fluindo + sensacoes.Evoluindo + sensacoes.Focado;
+    const atrito = sensacoes.Travado + sensacoes.Oscilando;
+    const pctPos = Math.round((positivas / totS) * 100);
+    if (atrito > positivas) {
+      insights.push({
+        tone: 'tone-warn',
+        icon: '🧩',
+        title: 'Sessões recentes com maior nível de atrito',
+        desc: Math.round((atrito / totS) * 100) + '% das sessões no período ficaram em "Oscilando" ou "Travado". Reduzir o andamento e isolar trechos menores costuma acelerar a consolidação.'
+      });
+    } else if (pctPos >= 75) {
+      insights.push({
+        tone: 'tone-ok',
+        icon: '✨',
+        title: 'Qualidade de prática consistente',
+        desc: pctPos + '% das suas sessões foram registradas como Focado, Evoluindo ou Fluindo — um bom sinal de que a dificuldade está bem calibrada.'
+      });
+    }
+  }
+
+  // 6e. Memória do Repertório
+  let memDue = 0, memProntas = 0;
+  (APP_STATE.repertorio || []).forEach(function(m) {
+    if (typeof lerProgressoMemorizacao !== 'function') return;
+    const prog = lerProgressoMemorizacao(m['ID Música']);
+    const saude = calcularSaudeMemoria(prog);
+    const badge = calcularNivelMemorizacao(prog);
+    if (saude.estado === 'due' || saude.estado === 'warn') memDue++;
+    if (badge.nivel >= 4) memProntas++;
+  });
+  if (memDue > 0) {
+    insights.push({
+      tone: 'tone-warn',
+      icon: '🧠',
+      title: memDue + (memDue === 1 ? ' música pedindo revisão de memória' : ' músicas pedindo revisão de memória'),
+      desc: 'Faça uma passada rápida na Tela Fechada para reforçar a retenção de longo prazo' + (memProntas > 0 ? ' — você já tem ' + memProntas + ' prontas para o palco.' : '.')
+    });
+  }
+
+  diagBox.innerHTML = insights.slice(0, 5).map(function(ins) {
+    return '<div class="eval-insight-item ' + ins.tone + '">' +
+      '<div class="eval-insight-icon">' + ins.icon + '</div>' +
+      '<div>' +
+        '<div class="eval-insight-title">' + esc(ins.title) + '</div>' +
+        '<p class="eval-insight-desc">' + esc(ins.desc) + '</p>' +
+      '</div>' +
+    '</div>';
+  }).join('');
 }
 
 // ==================== GESTAO (FULL CRUD DESAFIOS & INSTRUMENTOS) ====================
