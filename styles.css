@@ -3676,3 +3676,92 @@ rect.svg-note-playing {
     font-size: 16px;
   }
 }
+
+/* ==================== CORREÇÃO Z-INDEX, PAINEL LATERAL DE TREINO E DRAG-AND-DROP SETLIST ==================== */
+.band-setlist-overlay { z-index: 1140; }
+.cifra-overlay { z-index: 1180; }
+.confirm-overlay { z-index: 1190; }
+.toast { z-index: 1250; }
+.auth-overlay { z-index: 1300; }
+
+.cifra-sheet {
+  transition: max-width 0.2s ease;
+}
+
+.cifra-sheet.with-protocol {
+  max-width: 1140px;
+}
+
+.cifra-body-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+.cifra-body-split .cifra-view-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.cifra-body-split .cifra-protocol-panel {
+  width: 315px;
+  flex-shrink: 0;
+  max-height: none;
+  border-bottom: none;
+  border-left: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 14px;
+}
+
+.cifra-body-split .protocol-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 859px) {
+  .cifra-body-split {
+    flex-direction: column-reverse;
+  }
+  .cifra-body-split .cifra-protocol-panel {
+    width: 100%;
+    max-height: 46vh;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* Blocos arrastáveis do editor de Setlist */
+.setlist-song-row {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, opacity 0.12s ease;
+}
+
+.setlist-song-row:active {
+  cursor: grabbing;
+}
+
+.setlist-song-row.dragging {
+  opacity: 0.45;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.setlist-song-row.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 -2px 0 0 var(--accent);
+  transform: translateY(2px);
+}
+
+.drag-handle {
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 2px;
+  cursor: grab;
+  flex-shrink: 0;
+  letter-spacing: -1px;
+}

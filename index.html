@@ -1516,51 +1516,53 @@
         </div>
       </div>
 
-      <div class="cifra-protocol-panel" id="cifraProtocolPanel" style="display:none;">
-        <div class="protocol-grid">
-          <div class="protocol-box">
-            <div class="protocol-title">1. Tela Fechada <span class="pill" id="protoEspiadasBadge">0 espiadas</span></div>
-            <p class="protocol-desc">Leia 2x e feche a tela. Só espie onde travar.</p>
-            <div class="row-wrap">
-              <button type="button" class="btn btn-primary btn-xs" id="btnTelaFechada" onclick="alternarTelaFechadaCifra()">🙈 Fechar Tela</button>
-              <button type="button" class="btn btn-xs" onclick="registrarPassadaMemorizacao()">✓ Concluí sem travar</button>
-            </div>
-          </div>
-
-          <div class="protocol-box">
-            <div class="protocol-title">2. Separe para Juntar</div>
-            <div class="protocol-checks">
-              <label class="protocol-check"><input type="checkbox" id="protoStep1" onchange="salvarProgressoProtocolo()"> <span>Acordes + cantarolar sem letra</span></label>
-              <label class="protocol-check"><input type="checkbox" id="protoStep2" onchange="salvarProgressoProtocolo()"> <span>Letra + 1 batida no tempo 1</span></label>
-              <label class="protocol-check"><input type="checkbox" id="protoStep3" onchange="salvarProgressoProtocolo()"> <span>Tudo junto (ritmo + voz)</span></label>
-            </div>
-          </div>
-
-          <div class="protocol-box">
-            <div class="protocol-title">3. Treine as Costuras <span class="pill pill-accent" id="protoCosturaBadge">0 / 5</span></div>
-            <p class="protocol-desc">Isole 2 compassos antes + 2 depois da virada e repita 5x.</p>
-            <div class="row-wrap">
-              <button type="button" class="btn btn-primary btn-xs" onclick="incrementarCosturaProtocolo()">+1 Repetição</button>
-              <button type="button" class="btn btn-xs" onclick="zerarCosturaProtocolo()">Zerar</button>
-              <button type="button" class="btn btn-ok btn-xs" onclick="registrarTreinoMemorizacaoDiario()">💾 Salvar no Diário</button>
+      <div class="cifra-body-split">
+        <div class="cifra-view-wrap">
+          <div id="cifraViewArea" class="cifra-content"></div>
+          <div id="cifraBlackoutCurtain" class="cifra-curtain" style="display:none;">
+            <div class="cifra-curtain-inner">
+              <div style="font-size:32px;margin-bottom:8px;">🙈</div>
+              <h4 style="margin:0 0 6px;">Tela Fechada — Toque de Memória</h4>
+              <p style="font-size:13px;color:var(--text-soft);margin:0 0 14px;">Vá até onde conseguir. Se travar, espie o trecho exato e feche de novo.</p>
+              <div class="btn-row" style="justify-content:center;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="espiarTelaFechada(3500)">👁️ Espiar 3s</button>
+                <button type="button" class="btn btn-sm" onclick="alternarTelaFechadaCifra(false)">Abrir tela</button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <div class="cifra-view-wrap">
-        <div id="cifraViewArea" class="cifra-content"></div>
-        <div id="cifraBlackoutCurtain" class="cifra-curtain" style="display:none;">
-          <div class="cifra-curtain-inner">
-            <div style="font-size:32px;margin-bottom:8px;">🙈</div>
-            <h4 style="margin:0 0 6px;">Tela Fechada — Toque de Memória</h4>
-            <p style="font-size:13px;color:var(--text-soft);margin:0 0 14px;">Vá até onde conseguir. Se travar, espie o trecho exato e feche de novo.</p>
-            <div class="btn-row" style="justify-content:center;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="espiarTelaFechada(3500)">👁️ Espiar 3s</button>
-              <button type="button" class="btn btn-sm" onclick="alternarTelaFechadaCifra(false)">Abrir tela</button>
+        <aside class="cifra-protocol-panel" id="cifraProtocolPanel" style="display:none;" aria-label="Painel de treino de memorização">
+          <div class="protocol-grid">
+            <div class="protocol-box">
+              <div class="protocol-title">1. Tela Fechada <span class="pill" id="protoEspiadasBadge">0 espiadas</span></div>
+              <p class="protocol-desc">Leia 2x e feche a tela. Só espie onde travar.</p>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary btn-xs" id="btnTelaFechada" onclick="alternarTelaFechadaCifra()">🙈 Fechar Tela</button>
+                <button type="button" class="btn btn-xs" onclick="registrarPassadaMemorizacao()">✓ Concluí sem travar</button>
+              </div>
+            </div>
+
+            <div class="protocol-box">
+              <div class="protocol-title">2. Separe para Juntar</div>
+              <div class="protocol-checks">
+                <label class="protocol-check"><input type="checkbox" id="protoStep1" onchange="salvarProgressoProtocolo()"> <span>Acordes + cantarolar sem letra</span></label>
+                <label class="protocol-check"><input type="checkbox" id="protoStep2" onchange="salvarProgressoProtocolo()"> <span>Letra + 1 batida no tempo 1</span></label>
+                <label class="protocol-check"><input type="checkbox" id="protoStep3" onchange="salvarProgressoProtocolo()"> <span>Tudo junto (ritmo + voz)</span></label>
+              </div>
+            </div>
+
+            <div class="protocol-box">
+              <div class="protocol-title">3. Treine as Costuras <span class="pill pill-accent" id="protoCosturaBadge">0 / 5</span></div>
+              <p class="protocol-desc">Isole 2 compassos antes + 2 depois da virada e repita 5x.</p>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary btn-xs" onclick="incrementarCosturaProtocolo()">+1 Repetição</button>
+                <button type="button" class="btn btn-xs" onclick="zerarCosturaProtocolo()">Zerar</button>
+                <button type="button" class="btn btn-ok btn-xs" onclick="registrarTreinoMemorizacaoDiario()">💾 Salvar no Diário</button>
+              </div>
             </div>
           </div>
-        </div>
+        </aside>
       </div>
 
       <div id="cifraEditArea" style="display:none;padding:14px;">

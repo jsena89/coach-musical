@@ -6053,6 +6053,82 @@ function removerMusicaSetlistEditor(idx) {
   renderizarEditorSetlist();
 }
 
+let SETLIST_DRAG_IDX = null;
+
+function reordenarSetlistEditor(fromIdx, toIdx) {
+  if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+  if (fromIdx < 0 || fromIdx >= SETLIST_EDITOR_IDS.length || toIdx < 0 || toIdx >= SETLIST_EDITOR_IDS.length) return;
+  const item = SETLIST_EDITOR_IDS.splice(fromIdx, 1)[0];
+  SETLIST_EDITOR_IDS.splice(toIdx, 0, item);
+  renderizarEditorSetlist();
+}
+
+function vincularDragSetlistEditor(box) {
+  const rows = box.querySelectorAll('.setlist-song-row');
+  rows.forEach(function(row) {
+    const idx = Number(row.getAttribute('data-idx'));
+
+    // Desktop Mouse Drag & Drop
+    row.addEventListener('dragstart', function(e) {
+      SETLIST_DRAG_IDX = idx;
+      row.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(idx));
+      }
+    });
+    row.addEventListener('dragend', function() {
+      SETLIST_DRAG_IDX = null;
+      box.querySelectorAll('.setlist-song-row').forEach(function(r) { r.classList.remove('dragging', 'drag-over'); });
+    });
+    row.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      box.querySelectorAll('.setlist-song-row').forEach(function(r) { r.classList.remove('drag-over'); });
+      if (SETLIST_DRAG_IDX !== idx) row.classList.add('drag-over');
+    });
+    row.addEventListener('drop', function(e) {
+      e.preventDefault();
+      const from = SETLIST_DRAG_IDX !== null ? SETLIST_DRAG_IDX : Number(e.dataTransfer && e.dataTransfer.getData('text/plain'));
+      SETLIST_DRAG_IDX = null;
+      reordenarSetlistEditor(from, idx);
+    });
+
+    // Touch Drag & Drop (iPad / Celular)
+    let touchTargetIdx = null;
+    row.addEventListener('touchstart', function(e) {
+      if (e.target && e.target.closest('button')) return;
+      SETLIST_DRAG_IDX = idx;
+      touchTargetIdx = idx;
+      row.classList.add('dragging');
+    }, { passive: true });
+
+    row.addEventListener('touchmove', function(e) {
+      if (SETLIST_DRAG_IDX === null) return;
+      const touch = e.touches && e.touches[0];
+      if (!touch) return;
+      e.preventDefault();
+      const el = document.elementFromPoint(touch.clientX, touch.clientY);
+      const overRow = el ? el.closest('.setlist-song-row') : null;
+      box.querySelectorAll('.setlist-song-row').forEach(function(r) { r.classList.remove('drag-over'); });
+      if (overRow && box.contains(overRow)) {
+        touchTargetIdx = Number(overRow.getAttribute('data-idx'));
+        if (touchTargetIdx !== SETLIST_DRAG_IDX) overRow.classList.add('drag-over');
+      }
+    }, { passive: false });
+
+    row.addEventListener('touchend', function() {
+      if (SETLIST_DRAG_IDX === null) return;
+      const from = SETLIST_DRAG_IDX;
+      const to = touchTargetIdx;
+      SETLIST_DRAG_IDX = null;
+      touchTargetIdx = null;
+      box.querySelectorAll('.setlist-song-row').forEach(function(r) { r.classList.remove('dragging', 'drag-over'); });
+      if (to !== null && to !== from) reordenarSetlistEditor(from, to);
+    });
+  });
+}
+
 function renderizarEditorSetlist() {
   const box = document.getElementById('setlistEditorLista');
   if (!box) return;
@@ -6061,19 +6137,22 @@ function renderizarEditorSetlist() {
     return;
   }
   const rep = (APP_STATE && APP_STATE.repertorio) ? APP_STATE.repertorio : [];
-  box.innerHTML = SETLIST_EDITOR_IDS.map(function(id, idx) {
-    const m = rep.find(function(x) { return x['ID Música'] === id; });
-    const rotulo = m ? (m['Título'] + (m['Artista'] ? ' — ' + m['Artista'] : '')) : id;
-    return '<div class="setlist-song-row">' +
-      '<span class="pill pill-accent">' + (idx + 1) + '</span>' +
-      '<span class="setlist-song-title">' + esc(rotulo) + '</span>' +
-      '<div style="display:flex;gap:4px;">' +
-        '<button type="button" class="btn btn-xs" onclick="moverMusicaSetlistEditor(' + idx + ',-1)" title="Subir">▲</button>' +
-        '<button type="button" class="btn btn-xs" onclick="moverMusicaSetlistEditor(' + idx + ',1)" title="Descer">▼</button>' +
-        '<button type="button" class="btn btn-xs btn-danger" onclick="removerMusicaSetlistEditor(' + idx + ')" title="Remover">×</button>' +
-      '</div>' +
-    '</div>';
-  }).join('');
+  box.innerHTML = '<div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;">Arraste os blocos para reordenar (ou use ▲ ▼):</div>' +
+    SETLIST_EDITOR_IDS.map(function(id, idx) {
+      const m = rep.find(function(x) { return x['ID Música'] === id; });
+      const rotulo = m ? (m['Título'] + (m['Artista'] ? ' — ' + m['Artista'] : '')) : id;
+      return '<div class="setlist-song-row" draggable="true" data-idx="' + idx + '">' +
+        '<span class="drag-handle" title="Arraste para mover">⋮⋮</span>' +
+        '<span class="pill pill-accent">' + (idx + 1) + '</span>' +
+        '<span class="setlist-song-title">' + esc(rotulo) + '</span>' +
+        '<div style="display:flex;gap:4px;">' +
+          '<button type="button" class="btn btn-xs" onclick="moverMusicaSetlistEditor(' + idx + ',-1)" title="Subir">▲</button>' +
+          '<button type="button" class="btn btn-xs" onclick="moverMusicaSetlistEditor(' + idx + ',1)" title="Descer">▼</button>' +
+          '<button type="button" class="btn btn-xs btn-danger" onclick="removerMusicaSetlistEditor(' + idx + ')" title="Remover">×</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  vincularDragSetlistEditor(box);
 }
 
 function salvarSetlistEditor() {
@@ -6479,9 +6558,11 @@ function alternarFuncaoHarmonicaCifra() {
 function alternarPainelProtocoloCifra(forcar) {
   const panel = document.getElementById('cifraProtocolPanel');
   const btn = document.getElementById('btnCifraProtocolo');
+  const sheet = document.querySelector('#cifraModal .cifra-sheet');
   if (!panel) return;
   const abrir = forcar !== undefined ? forcar : (panel.style.display === 'none');
   panel.style.display = abrir ? 'block' : 'none';
+  if (sheet) sheet.classList.toggle('with-protocol', abrir);
   if (btn) btn.classList.toggle('btn-primary', abrir);
   if (abrir) atualizarUIPainelProtocolo();
 }
@@ -6691,7 +6772,7 @@ function alternarAutoScrollCifra() {
 
 function alternarEdicaoCifraModal(forcar) {
   const edit = document.getElementById('cifraEditArea');
-  const viewWrap = document.querySelector('.cifra-view-wrap');
+  const bodySplit = document.querySelector('.cifra-body-split');
   const memBar = document.getElementById('cifraMemBar');
   const abrir = forcar !== undefined ? forcar : (edit.style.display === 'none');
   if (abrir) {
@@ -6699,7 +6780,7 @@ function alternarEdicaoCifraModal(forcar) {
     alternarTelaFechadaCifra(false);
   }
   edit.style.display = abrir ? 'block' : 'none';
-  if (viewWrap) viewWrap.style.display = abrir ? 'none' : 'flex';
+  if (bodySplit) bodySplit.style.display = abrir ? 'none' : 'flex';
   if (memBar) memBar.style.display = abrir ? 'none' : 'flex';
 }
 
