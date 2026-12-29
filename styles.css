@@ -3070,10 +3070,8 @@ main,
   margin-bottom: 14px;
 }
 
-@media (max-width: 767px) {
-  .rep-filters-panel:not(.open) {
-    display: none;
-  }
+.rep-filters-panel:not(.open) {
+  display: none;
 }
 
 /* Toasts semânticos e responsivos */
@@ -3764,4 +3762,85 @@ rect.svg-note-playing {
   cursor: grab;
   flex-shrink: 0;
   letter-spacing: -1px;
+}
+
+/* ==================== ROLAGEM INTEGRADA MODO ENSAIO, TUTOR E SAÚDE DA MEMÓRIA ==================== */
+.stage-cifra-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 8px 12px;
+  border-radius: 12px 12px 0 0;
+  background: var(--surface-field);
+  border: 1px solid var(--border);
+  border-bottom: none;
+}
+
+.stage-cifra-toolbar + .stage-cifra-box {
+  margin-top: 0;
+  border-radius: 0 0 12px 12px;
+  max-height: 52vh;
+}
+
+.tutor-mission-box {
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: grid;
+  gap: 7px;
+}
+
+.tutor-mission-head {
+  font-size: 11.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tutor-mission-text {
+  font-size: 12.5px;
+  color: var(--text);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.rep-mem-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-soft);
+}
+
+.mem-health-ok {
+  background: rgba(34, 197, 94, 0.14);
+  color: #4ade80;
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.mem-health-warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.4);
+}
+
+.mem-health-due {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.4);
 }

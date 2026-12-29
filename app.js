@@ -1094,6 +1094,7 @@ function renderizarTudo(resetarTimerInicial) {
 
   renderizarBolinhasCompasso();
   renderizarRevisaoEspacada();
+  if (typeof renderizarManutencaoMemoria === 'function') renderizarManutencaoMemoria();
   popularSeletorInstrumentos();
   popularSelectsGerais();
   definirBpmMusica(MUSICA_BPM_ATUAL);
@@ -3248,8 +3249,10 @@ function definirTomRapidoMusica(sel) {
 
 function alternarFiltrosRepertorio() {
   const panel = document.getElementById('repFiltrosPanel');
+  const btn = document.getElementById('btnToggleRepFiltros');
   if (!panel) return;
-  panel.classList.toggle('open');
+  const abriu = panel.classList.toggle('open');
+  if (btn) btn.classList.toggle('btn-primary', abriu);
 }
 
 function atualizarBadgeFiltrosRepertorio() {
@@ -3439,12 +3442,11 @@ function renderizarRepertorio() {
       detalheHtml =
         '<div class="compact-detail">' +
           '<div class="quick-links-bar">' +
-            '<button type="button" class="btn btn-primary btn-xs" onclick="abrirModalCifra(\'' + esc(id) + '\')">📄 ' + (m['Cifra Texto'] ? 'Ver Cifra' : '+ Colar Cifra') + '</button>' +
+            '<button type="button" class="btn btn-primary btn-xs" onclick="abrirModalCifra(\'' + esc(id) + '\')">📄 ' + (m['Cifra Texto'] ? 'Ver Cifra / Treinar' : '+ Colar Cifra') + '</button>' +
             (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Cifra Club</a>' : '') +
             (hrefCcBusca ? '<a href="' + esc(hrefCcBusca) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Buscar Cifra</a>' : '') +
             (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Spotify</a>' : '') +
             (hrefYt ? '<a href="' + esc(hrefYt) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">YT Music</a>' : '') +
-            (hrefDrive ? '<a href="' + esc(hrefDrive) + '" target="_blank" rel="noopener noreferrer" class="btn btn-ok btn-xs">Cifra PDF</a>' : '') +
             (hrefRef ? '<a href="' + esc(hrefRef) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Referência</a>' : '') +
           '</div>' +
           (m['Notas de Arranjo'] ? '<p style="margin-bottom:8px;color:var(--text-soft);font-size:13px;">' + esc(m['Notas de Arranjo']) + '</p>' : '') +
@@ -3453,13 +3455,15 @@ function renderizarRepertorio() {
           '<div class="status-grid">' + selectsHtml + '</div>' +
           '<div class="row-wrap" style="margin-top:12px;">' +
             '<button type="button" class="btn btn-primary btn-xs" data-id="' + esc(id) + '" onclick="praticarMusicaAgora(this)">▶ Praticar</button>' +
-            '<button type="button" class="btn btn-xs" data-id="' + esc(id) + '" onclick="iniciarUploadCifra(this)">' + (m['Link Cifra Drive'] ? 'Substituir PDF' : '+ Cifra PDF') + '</button>' +
-            (m['Link Cifra Drive'] ? '<button type="button" class="btn btn-xs btn-danger" data-id="' + esc(id) + '" onclick="removerCifra(this)">Remover PDF</button>' : '') +
             '<button type="button" class="btn btn-xs" data-id="' + esc(id) + '" onclick="editarMusicaSalva(this)">Editar</button>' +
             '<button type="button" class="btn btn-xs btn-danger" data-id="' + esc(id) + '" onclick="excluirMusica(this)">Excluir</button>' +
           '</div>' +
         '</div>';
     }
+
+    const memProg = typeof lerProgressoMemorizacao === 'function' ? lerProgressoMemorizacao(id) : null;
+    const memBadge = (memProg && typeof calcularNivelMemorizacao === 'function') ? calcularNivelMemorizacao(memProg) : null;
+    const memSaude = (memProg && typeof calcularSaudeMemoria === 'function') ? calcularSaudeMemoria(memProg) : null;
 
     return '<div class="compact-item ' + (aberta ? 'open' : '') + '">' +
       '<button type="button" class="compact-row" data-id="' + esc(id) + '" onclick="alternarExpandirMusica(this.getAttribute(\'data-id\'))">' +
@@ -3468,6 +3472,8 @@ function renderizarRepertorio() {
           '<div class="compact-sub">' + esc(subParts) + '</div>' +
         '</div>' +
         '<div class="compact-right">' +
+          (memSaude && memSaude.classe ? '<span class="pill ' + memSaude.classe + '">' + esc(memSaude.curto) + '</span>' : '') +
+          (memBadge && memBadge.nivel > 0 ? '<span class="pill">' + esc(memBadge.rotulo) + '</span>' : '') +
           (tomMostrar ? '<span class="pill pill-accent">' + esc(tomMostrar) + '</span>' : '') +
           (resumoSt.label ? '<span class="pill"><span class="status-dot-sm" style="background:' + resumoSt.cor + ';"></span>' + esc(resumoSt.label) + '</span>' : '') +
           '<svg class="compact-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"></polyline></svg>' +
@@ -3479,6 +3485,7 @@ function renderizarRepertorio() {
 
   container.innerHTML = '<div class="compact-list">' + rowsHtml + '</div>';
   if (typeof renderizarSetlistsSalvos === 'function') renderizarSetlistsSalvos();
+  if (typeof renderizarResumoMemoriaRepertorio === 'function') renderizarResumoMemoriaRepertorio();
 
   if (filtradas.length > visiveis.length) {
     const restantes = filtradas.length - visiveis.length;
@@ -3768,12 +3775,18 @@ function renderizarSlideEnsaio() {
           ? '<div class="stage-notes"><div class="label" style="margin-bottom:6px;">Notas de Arranjo</div><p>' + esc(m['Notas de Arranjo']) + '</p></div>'
           : '') +
         (m['Cifra Texto']
-          ? '<div class="stage-cifra-box">' + destacarAcordesHtml(m['Cifra Texto']) + '</div>'
+          ? '<div class="stage-cifra-toolbar">' +
+              '<span style="font-size:12px;font-weight:700;color:var(--text-soft);">Cifra na tela</span>' +
+              '<div class="row-wrap">' +
+                '<button type="button" class="btn btn-primary btn-xs" id="btnStageScrollToggle" onclick="alternarRolagemEnsaio()">▶ Rolagem</button>' +
+                '<button type="button" class="btn btn-xs" id="btnStageScrollSpeed" onclick="ciclarVelocidadeRolagemEnsaio()">Vel: Normal</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="stage-cifra-box" id="stageCifraBox">' + destacarAcordesHtml(m['Cifra Texto']) + '</div>'
           : '') +
         '<div class="stage-links">' +
-          '<button type="button" class="btn btn-primary stage-link-btn" onclick="abrirModalCifra(\'' + esc(m['ID Música']) + '\')">📄 ' + (m['Cifra Texto'] ? 'Transpor / Rolagem' : '+ Colar Cifra na tela') + '</button>' +
+          (!m['Cifra Texto'] ? '<button type="button" class="btn btn-primary stage-link-btn" onclick="abrirModalCifra(\'' + esc(m['ID Música']) + '\')">+ Colar Cifra</button>' : '') +
           (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Cifra Club</a>' : '') +
-          (hrefPdf ? '<a href="' + esc(hrefPdf) + '" target="_blank" rel="noopener noreferrer" class="btn btn-ok stage-link-btn">Cifra PDF (Drive)</a>' : '') +
           (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Spotify</a>' : '') +
           (hrefYt ? '<a href="' + esc(hrefYt) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">YT Music</a>' : '') +
           (hrefRef ? '<a href="' + esc(hrefRef) + '" target="_blank" rel="noopener noreferrer" class="btn stage-link-btn">Referência</a>' : '') +
@@ -3781,7 +3794,55 @@ function renderizarSlideEnsaio() {
       '</div>';
   }
 
+  pararRolagemEnsaio();
   atualizarBotaoMetroEnsaio();
+}
+
+let STAGE_SCROLL_ID = null;
+let STAGE_SCROLL_SPEED_IDX = 1; // 0: Lenta (80ms), 1: Normal (50ms), 2: Rápida (28ms)
+const STAGE_SCROLL_SPEEDS = [
+  { label: 'Lenta', ms: 80 },
+  { label: 'Normal', ms: 50 },
+  { label: 'Rápida', ms: 28 }
+];
+
+function pararRolagemEnsaio() {
+  if (STAGE_SCROLL_ID) {
+    clearInterval(STAGE_SCROLL_ID);
+    STAGE_SCROLL_ID = null;
+  }
+  const btn = document.getElementById('btnStageScrollToggle');
+  if (btn) btn.textContent = '▶ Rolagem';
+}
+
+function alternarRolagemEnsaio() {
+  if (STAGE_SCROLL_ID) {
+    pararRolagemEnsaio();
+    return;
+  }
+  const box = document.getElementById('stageCifraBox');
+  if (!box) return;
+  const btn = document.getElementById('btnStageScrollToggle');
+  if (btn) btn.textContent = '⏸ Pausar';
+  const cfg = STAGE_SCROLL_SPEEDS[STAGE_SCROLL_SPEED_IDX] || STAGE_SCROLL_SPEEDS[1];
+  STAGE_SCROLL_ID = setInterval(function() {
+    if (!STAGE_ATIVO || !box) { pararRolagemEnsaio(); return; }
+    box.scrollTop += 1;
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) {
+      pararRolagemEnsaio();
+    }
+  }, cfg.ms);
+}
+
+function ciclarVelocidadeRolagemEnsaio() {
+  STAGE_SCROLL_SPEED_IDX = (STAGE_SCROLL_SPEED_IDX + 1) % STAGE_SCROLL_SPEEDS.length;
+  const cfg = STAGE_SCROLL_SPEEDS[STAGE_SCROLL_SPEED_IDX];
+  const btn = document.getElementById('btnStageScrollSpeed');
+  if (btn) btn.textContent = 'Vel: ' + cfg.label;
+  if (STAGE_SCROLL_ID) {
+    pararRolagemEnsaio();
+    alternarRolagemEnsaio();
+  }
 }
 
 document.addEventListener('keydown', function(ev) {
@@ -3988,7 +4049,7 @@ function cancelarEdicaoAudio() {
   document.getElementById('audAnaliseIaField').style.display = 'none';
   document.getElementById('audioEditTag').style.display = 'none';
   document.getElementById('btnCancelarEdicaoAudio').style.display = 'none';
-  document.getElementById('btnSalvarAudio').textContent = 'Enviar áudio para o Drive';
+  document.getElementById('btnSalvarAudio').textContent = 'Salvar registro da gravação';
   document.getElementById('drawerAudio').classList.remove('open');
   document.getElementById('btnToggleAudioDrawer').textContent = '+ Enviar áudio';
   descartarGravacaoAudio();
@@ -4212,7 +4273,7 @@ function enviarAudioDrive(event) {
         mostrarToast('Áudio enviado');
       })
       .catch(function(err) {
-        btn.disabled = false; btn.textContent = 'Enviar áudio para o Drive';
+        btn.disabled = false; btn.textContent = 'Salvar registro da gravação';
         mostrarToast('Erro: ' + err.message);
       });
   };
@@ -4252,7 +4313,7 @@ function alternarPlayerAudio(btn) {
 
 function renderizarTimelineAudios() {
   const todos = APP_STATE.audios || [];
-  document.getElementById('audioTotalBadge').textContent = todos.length + (todos.length === 1 ? ' gravação' : ' gravações') + ' no Google Drive';
+  document.getElementById('audioTotalBadge').textContent = todos.length + (todos.length === 1 ? ' gravação registrada' : ' gravações registradas');
 
   const filtro = document.getElementById('filtroAudioTipo').value || 'Todos';
   const lista = todos.filter(function(a) {
@@ -6344,32 +6405,204 @@ function lerMapaMemorizacao() {
   try { return JSON.parse(localStorage.getItem(MEM_PROGRESS_KEY) || '{}') || {}; } catch (e) { return {}; }
 }
 
-function lerProgressoMemorizacao(idMusica) {
-  const mapa = lerMapaMemorizacao();
-  return mapa[idMusica] || { step1: false, step2: false, step3: false, costuras: 0, passadasLimpas: 0 };
+function hojeIsoLocal() {
+  if (APP_STATE && APP_STATE.dataIso) return APP_STATE.dataIso;
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-function salvarProgressoMemorizacaoObj(idMusica, obj) {
-  try {
-    const mapa = lerMapaMemorizacao();
-    mapa[idMusica] = obj;
-    localStorage.setItem(MEM_PROGRESS_KEY, JSON.stringify(mapa));
-  } catch (e) {}
+function diasDesdeIso(isoStr) {
+  if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return null;
+  const t1 = Date.parse(isoStr + 'T00:00:00Z');
+  const t2 = Date.parse(hojeIsoLocal() + 'T00:00:00Z');
+  if (isNaN(t1) || isNaN(t2)) return null;
+  return Math.max(0, Math.floor((t2 - t1) / 86400000));
+}
+
+function lerProgressoMemorizacao(idMusica) {
+  const m = (APP_STATE && APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === idMusica; });
+  const local = lerMapaMemorizacao()[idMusica] || {};
+  const stepsStr = (m && m['Mem Steps']) ? String(m['Mem Steps']) : '';
+  const hasCloud = Boolean(m && ((m['Mem Nivel'] || 0) > 0 || m['Mem Ultima Vez'] || (m['Mem Passadas'] || 0) > 0 || (m['Mem Costuras'] || 0) > 0 || (stepsStr && stepsStr !== '000')));
+  if (hasCloud) {
+    return {
+      nivel: Number(m['Mem Nivel']) || 0,
+      ultimaVez: m['Mem Ultima Vez'] || '',
+      intervaloDias: Number(m['Mem Intervalo Dias']) || 0,
+      passadasLimpas: Number(m['Mem Passadas']) || 0,
+      costuras: Number(m['Mem Costuras']) || 0,
+      step1: stepsStr.charAt(0) === '1',
+      step2: stepsStr.charAt(1) === '1',
+      step3: stepsStr.charAt(2) === '1'
+    };
+  }
+  return {
+    nivel: Number(local.nivel) || 0,
+    ultimaVez: local.ultimaVez || '',
+    intervaloDias: Number(local.intervaloDias) || 0,
+    passadasLimpas: Number(local.passadasLimpas) || 0,
+    costuras: Number(local.costuras) || 0,
+    step1: Boolean(local.step1),
+    step2: Boolean(local.step2),
+    step3: Boolean(local.step3)
+  };
 }
 
 function calcularNivelMemorizacao(prog) {
   const p = prog || {};
   const steps = (p.step1 ? 1 : 0) + (p.step2 ? 1 : 0) + (p.step3 ? 1 : 0);
-  if ((p.passadasLimpas || 0) >= 2 && steps === 3 && (p.costuras || 0) >= 5) {
-    return { nivel: 3, rotulo: '🏆 De Memória' };
+  const passadas = Number(p.passadasLimpas) || 0;
+  const costuras = Number(p.costuras) || 0;
+  const intervalo = Number(p.intervaloDias) || 0;
+
+  if (passadas >= 2 && intervalo >= 7 && steps === 3 && costuras >= 5) {
+    return { nivel: 4, rotulo: '🏆 Pronta pro Palco' };
   }
-  if ((p.passadasLimpas || 0) >= 1 || (steps >= 2 && (p.costuras || 0) >= 3)) {
-    return { nivel: 2, rotulo: '🎯 Quase lá' };
+  if (passadas >= 1 && steps === 3 && costuras >= 5) {
+    return { nivel: 3, rotulo: '🙈 Tela Fechada' };
   }
-  if (steps >= 1 || (p.costuras || 0) >= 1) {
-    return { nivel: 1, rotulo: '🧩 Montando' };
+  if (costuras >= 5 && steps >= 2) {
+    return { nivel: 2, rotulo: '🪡 Costurada' };
   }
-  return { nivel: 0, rotulo: '📖 Lendo' };
+  if (steps >= 1 || costuras >= 1 || passadas >= 1) {
+    return { nivel: 1, rotulo: '🧩 Desmontada' };
+  }
+  return { nivel: 0, rotulo: '📖 Explorando' };
+}
+
+function calcularSaudeMemoria(prog) {
+  if (!prog || !prog.ultimaVez) {
+    return { estado: 'novo', dias: null, restantes: null, classe: '', curto: '', texto: '' };
+  }
+  const dias = diasDesdeIso(prog.ultimaVez);
+  if (dias === null) return { estado: 'novo', dias: null, restantes: null, classe: '', curto: '', texto: '' };
+  const intervalo = Math.max(1, Number(prog.intervaloDias) || 3);
+  const restantes = intervalo - dias;
+  if (restantes > 1) {
+    return { estado: 'ok', dias: dias, restantes: restantes, classe: 'mem-health-ok', curto: '🟢 ' + dias + 'd', texto: '🟢 Forte (há ' + dias + 'd • próx. em ' + restantes + 'd)' };
+  }
+  if (restantes >= 0) {
+    return { estado: 'warn', dias: dias, restantes: restantes, classe: 'mem-health-warn', curto: '🟡 Revisar', texto: '🟡 Esfriando (há ' + dias + 'd • revisar hoje)' };
+  }
+  return { estado: 'due', dias: dias, restantes: restantes, classe: 'mem-health-due', curto: '🔴 ' + dias + 'd', texto: '🔴 Risco de branco (há ' + dias + 'd sem tocar)' };
+}
+
+function salvarProgressoMemorizacaoObj(idMusica, obj) {
+  const badge = calcularNivelMemorizacao(obj);
+  const stepsStr = (obj.step1 ? '1' : '0') + (obj.step2 ? '1' : '0') + (obj.step3 ? '1' : '0');
+  const finalObj = {
+    nivel: badge.nivel,
+    ultimaVez: obj.ultimaVez || '',
+    intervaloDias: Number(obj.intervaloDias) || 0,
+    passadasLimpas: Number(obj.passadasLimpas) || 0,
+    costuras: Math.min(5, Math.max(0, Number(obj.costuras) || 0)),
+    step1: Boolean(obj.step1),
+    step2: Boolean(obj.step2),
+    step3: Boolean(obj.step3)
+  };
+  try {
+    const mapa = lerMapaMemorizacao();
+    mapa[idMusica] = finalObj;
+    localStorage.setItem(MEM_PROGRESS_KEY, JSON.stringify(mapa));
+  } catch (e) {}
+
+  const m = (APP_STATE && APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === idMusica; });
+  if (m) {
+    m['Mem Nivel'] = finalObj.nivel;
+    m['Mem Ultima Vez'] = finalObj.ultimaVez;
+    m['Mem Intervalo Dias'] = finalObj.intervaloDias;
+    m['Mem Passadas'] = finalObj.passadasLimpas;
+    m['Mem Costuras'] = finalObj.costuras;
+    m['Mem Steps'] = stepsStr;
+    salvarCacheLocal();
+  }
+
+  chamarApi('salvarMemorizacaoMusica', {
+    idMusica: idMusica,
+    memNivel: finalObj.nivel,
+    memUltimaVez: finalObj.ultimaVez,
+    memIntervaloDias: finalObj.intervaloDias,
+    memPassadas: finalObj.passadasLimpas,
+    memCosturas: finalObj.costuras,
+    memSteps: stepsStr
+  }).catch(function() {});
+
+  renderizarManutencaoMemoria();
+  renderizarResumoMemoriaRepertorio();
+}
+
+function renderizarManutencaoMemoria() {
+  const box = document.getElementById('manutencaoMemoriaBox');
+  if (!box || !APP_STATE || !Array.isArray(APP_STATE.repertorio)) return;
+
+  const candidatas = APP_STATE.repertorio.map(function(m) {
+    const prog = lerProgressoMemorizacao(m['ID Música']);
+    const saude = calcularSaudeMemoria(prog);
+    const badge = calcularNivelMemorizacao(prog);
+    return { m: m, prog: prog, saude: saude, badge: badge };
+  }).filter(function(item) {
+    return item.saude.estado === 'due' || item.saude.estado === 'warn';
+  }).sort(function(a, b) {
+    return (a.saude.restantes || 0) - (b.saude.restantes || 0);
+  });
+
+  if (!candidatas.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+
+  box.style.display = 'block';
+  const top3 = candidatas.slice(0, 3);
+  box.innerHTML =
+    '<div class="card card-subtle">' +
+      '<div class="row-between" style="margin-bottom:8px;flex-wrap:wrap;">' +
+        '<div class="label" style="margin:0;">🧠 Manutenção de Memória (Revisão Espaçada)</div>' +
+        '<span class="pill mem-health-warn">' + candidatas.length + (candidatas.length === 1 ? ' música para revisar' : ' músicas para revisar') + '</span>' +
+      '</div>' +
+      '<div class="setlist-list" style="margin-top:0;">' +
+        top3.map(function(item) {
+          const m = item.m;
+          return '<div class="setlist-song-row" style="cursor:default;touch-action:auto;">' +
+            '<div style="flex:1;min-width:0;">' +
+              '<strong style="font-size:13.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(m['Título']) + (m['Artista'] ? ' — ' + esc(m['Artista']) : '') + '</strong>' +
+              '<span style="font-size:11.5px;color:var(--muted);">' + esc(item.saude.texto) + ' • ' + esc(item.badge.rotulo) + '</span>' +
+            '</div>' +
+            '<button type="button" class="btn btn-primary btn-xs" onclick="abrirTreinoColdStart(\'' + esc(m['ID Música']) + '\')">Tocar a frio</button>' +
+          '</div>';
+        }).join('') +
+      '</div>' +
+    '</div>';
+}
+
+function abrirTreinoColdStart(idMusica) {
+  abrirModalCifra(idMusica);
+  alternarPainelProtocoloCifra(true);
+  alternarTelaFechadaCifra(true);
+}
+
+function renderizarResumoMemoriaRepertorio() {
+  const bar = document.getElementById('repMemoriaResumoBar');
+  if (!bar || !APP_STATE || !Array.isArray(APP_STATE.repertorio)) return;
+  let prontas = 0, emTreino = 0, revisar = 0;
+  APP_STATE.repertorio.forEach(function(m) {
+    const prog = lerProgressoMemorizacao(m['ID Música']);
+    const badge = calcularNivelMemorizacao(prog);
+    const saude = calcularSaudeMemoria(prog);
+    if (badge.nivel >= 4) prontas++;
+    else if (badge.nivel >= 1) emTreino++;
+    if (saude.estado === 'due' || saude.estado === 'warn') revisar++;
+  });
+  if (!prontas && !emTreino && !revisar) {
+    bar.style.display = 'none';
+    return;
+  }
+  bar.style.display = 'flex';
+  bar.innerHTML =
+    '<strong style="color:var(--text);">Memória do Repertório:</strong>' +
+    '<span class="pill mem-health-ok">🏆 ' + prontas + ' prontas pro palco</span>' +
+    '<span class="pill">🧩 ' + emTreino + ' em treino</span>' +
+    (revisar ? '<span class="pill mem-health-warn">🟡 ' + revisar + ' para revisar hoje</span>' : '');
 }
 
 const CHORD_TOKEN_RE = /^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?$/;
@@ -6567,15 +6800,86 @@ function alternarPainelProtocoloCifra(forcar) {
   if (abrir) atualizarUIPainelProtocolo();
 }
 
+function obterMissaoTutor(prog) {
+  const badge = calcularNivelMemorizacao(prog);
+  if (badge.nivel === 0) {
+    return {
+      acao: 'mapear',
+      texto: 'Mapeie o esqueleto harmônico (I-IV-V) e comece pelo Separe para Juntar.',
+      btn: 'Aplicar I-IV-V: Junto'
+    };
+  }
+  if (badge.nivel === 1) {
+    return {
+      acao: 'dificuldade',
+      texto: 'Aumente a dificuldade (Acordes 50% + Letra Início) e faça 5x nas Costuras.',
+      btn: 'Aplicar 50% + Início'
+    };
+  }
+  if (badge.nivel === 2) {
+    return {
+      acao: 'tela_fechada',
+      texto: 'Recuperação ativa: feche a tela e tente tocar do início ao fim com ≤ 1 espiada.',
+      btn: 'Iniciar Tela Fechada'
+    };
+  }
+  return {
+    acao: 'cold_start',
+    texto: 'Manutenção a frio (Cold Start): toque sem aquecer e marque se saiu limpa ou se travou.',
+    btn: 'Iniciar Teste a Frio'
+  };
+}
+
+function aplicarMissaoHojeCifra() {
+  if (!CIFRA_MODAL_ID) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  const missao = obterMissaoTutor(prog);
+  if (missao.acao === 'mapear') {
+    CIFRA_FUNC_MODE = 1;
+    const btnF = document.getElementById('btnCifraFuncao');
+    if (btnF) { btnF.textContent = 'I-IV-V: Junto'; btnF.classList.add('btn-primary'); }
+    definirModoAcordesCifra('all');
+    definirModoLetraCifra('all');
+    alternarTelaFechadaCifra(false);
+    mostrarToast('Modo Mapeamento ativado (I-IV-V: Junto)', 'success');
+  } else if (missao.acao === 'dificuldade') {
+    definirModoAcordesCifra('half');
+    definirModoLetraCifra('start');
+    alternarTelaFechadaCifra(false);
+    mostrarToast('Modo Dificuldade Gradual (50% acordes + Início da letra)', 'success');
+  } else {
+    alternarTelaFechadaCifra(true);
+    mostrarToast('Tela Fechada ativada — toque de memória!', 'success');
+  }
+}
+
 function atualizarUIPainelProtocolo() {
   if (!CIFRA_MODAL_ID) return;
   const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
   const badge = calcularNivelMemorizacao(prog);
+  const saude = calcularSaudeMemoria(prog);
+  const missao = obterMissaoTutor(prog);
+
   const mb = document.getElementById('cifraMasteryBadge');
   if (mb) {
     mb.textContent = badge.rotulo;
     mb.style.display = 'inline-flex';
   }
+  const tutorTxt = document.getElementById('protoTutorTexto');
+  const tutorBtn = document.getElementById('btnAplicarMissaoTutor');
+  const saudeBadge = document.getElementById('protoSaudeBadge');
+  if (tutorTxt) tutorTxt.textContent = missao.texto;
+  if (tutorBtn) tutorBtn.textContent = missao.btn;
+  if (saudeBadge) {
+    if (saude.curto) {
+      saudeBadge.textContent = saude.curto;
+      saudeBadge.className = 'pill ' + saude.classe;
+      saudeBadge.style.display = 'inline-flex';
+    } else {
+      saudeBadge.style.display = 'none';
+    }
+  }
+
   const s1 = document.getElementById('protoStep1');
   const s2 = document.getElementById('protoStep2');
   const s3 = document.getElementById('protoStep3');
@@ -6599,6 +6903,10 @@ function salvarProgressoProtocolo() {
   prog.step1 = Boolean(document.getElementById('protoStep1') && document.getElementById('protoStep1').checked);
   prog.step2 = Boolean(document.getElementById('protoStep2') && document.getElementById('protoStep2').checked);
   prog.step3 = Boolean(document.getElementById('protoStep3') && document.getElementById('protoStep3').checked);
+  if (!prog.ultimaVez) {
+    prog.ultimaVez = hojeIsoLocal();
+    prog.intervaloDias = Math.max(1, prog.intervaloDias || 1);
+  }
   salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
   atualizarUIPainelProtocolo();
 }
@@ -6607,6 +6915,8 @@ function incrementarCosturaProtocolo() {
   if (!CIFRA_MODAL_ID) return;
   const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
   prog.costuras = Math.min(5, (prog.costuras || 0) + 1);
+  prog.ultimaVez = hojeIsoLocal();
+  if (!prog.intervaloDias) prog.intervaloDias = 2;
   salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
   atualizarUIPainelProtocolo();
   if (prog.costuras === 5) mostrarToast('Costura concluída 5/5! Emenda dominada.', 'success');
@@ -6641,14 +6951,31 @@ function espiarTelaFechada(ms) {
   }, ms || 3500);
 }
 
-function registrarPassadaMemorizacao() {
+function registrarPassadaMemorizacao(limpa) {
   if (!CIFRA_MODAL_ID) return;
   const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
-  prog.passadasLimpas = (prog.passadasLimpas || 0) + 1;
-  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
-  alternarTelaFechadaCifra(false);
-  atualizarUIPainelProtocolo();
-  mostrarToast('Passada de memória registrada! (' + prog.passadasLimpas + 'x)', 'success');
+  const ehLimpa = limpa !== false;
+  const escada = [1, 3, 7, 14, 30, 60];
+  prog.ultimaVez = hojeIsoLocal();
+
+  if (ehLimpa) {
+    prog.passadasLimpas = (prog.passadasLimpas || 0) + 1;
+    const atual = Number(prog.intervaloDias) || 0;
+    const proximo = escada.find(function(d) { return d > atual; }) || 60;
+    prog.intervaloDias = proximo;
+    salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+    alternarTelaFechadaCifra(false);
+    atualizarUIPainelProtocolo();
+    renderizarRepertorio();
+    mostrarToast('Passada limpa registrada! Próxima revisão em ' + proximo + ' dias.', 'success');
+  } else {
+    prog.intervaloDias = 2;
+    salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+    alternarTelaFechadaCifra(false);
+    atualizarUIPainelProtocolo();
+    renderizarRepertorio();
+    mostrarToast('Revisão agendada para daqui a 2 dias — foque nas costuras!', 'warn');
+  }
 }
 
 function registrarTreinoMemorizacaoDiario() {

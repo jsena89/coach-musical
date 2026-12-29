@@ -143,9 +143,13 @@ service cloud.firestore {
         && isOptNum(data, 'updatedAt');
     }
 
+    function isOptNumRange(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
     function isValidMusica(data) {
       return data.keys().hasAll(['ownerId', 'idMusica', 'titulo', 'createdAt'])
-        && data.keys().hasOnly(['ownerId', 'idMusica', 'titulo', 'artista', 'tonalidade', 'bpm', 'statusGuitarra', 'statusViolao', 'statusPiano', 'statusBateria', 'statusVoz', 'statusBaixo', 'linkCifraDrive', 'linkRef', 'notas', 'estilo', 'listaRepertorio', 'bpmAtual', 'tomPratica', 'capo', 'linkCifraClub', 'linkSpotify', 'linkYtMusic', 'cifraTexto', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'idMusica', 'titulo', 'artista', 'tonalidade', 'bpm', 'statusGuitarra', 'statusViolao', 'statusPiano', 'statusBateria', 'statusVoz', 'statusBaixo', 'linkCifraDrive', 'linkRef', 'notas', 'estilo', 'listaRepertorio', 'bpmAtual', 'tomPratica', 'capo', 'linkCifraClub', 'linkSpotify', 'linkYtMusic', 'cifraTexto', 'memNivel', 'memUltimaVez', 'memIntervaloDias', 'memPassadas', 'memCosturas', 'memSteps', 'createdAt', 'updatedAt'])
         && isStr(data.ownerId, 128)
         && isStr(data.idMusica, 80) && data.idMusica.size() >= 1
         && isStr(data.titulo, 200)
@@ -171,6 +175,12 @@ service cloud.firestore {
         && isOptStr(data, 'linkSpotify', 1000)
         && isOptStr(data, 'linkYtMusic', 1000)
         && isOptStr(data, 'cifraTexto', 16000)
+        && isOptNumRange(data, 'memNivel', 0, 4)
+        && isOptStr(data, 'memUltimaVez', 20)
+        && isOptNumRange(data, 'memIntervaloDias', 0, 365)
+        && isOptNumRange(data, 'memPassadas', 0, 999)
+        && isOptNumRange(data, 'memCosturas', 0, 5)
+        && isOptStr(data, 'memSteps', 10)
         && isOptNum(data, 'updatedAt');
     }
 

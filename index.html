@@ -208,6 +208,7 @@
         </div>
 
         <div id="revisaoEspacadaBox" style="display:none;"></div>
+        <div id="manutencaoMemoriaBox" style="display:none;"></div>
 
         <div class="grid grid-2" id="painelPraticaAtiva">
           <div class="card">
@@ -613,7 +614,7 @@
             </div>
           </div>
 
-          <input type="file" id="cifraFileInput" accept="application/pdf,image/*" style="display:none;" onchange="processarUploadCifra(event)">
+          <div id="repMemoriaResumoBar" class="rep-mem-summary" style="display:none;"></div>
           <div id="listaRepertorio"></div>
           <div id="repPaginacaoBox" style="margin-top:12px;"></div>
         </div>
@@ -1141,7 +1142,7 @@
           <div class="row-between">
             <div>
               <div class="label" style="margin-bottom:2px;">Histórico de Gravações</div>
-              <p id="audioTotalBadge">0 gravações no Google Drive</p>
+              <p id="audioTotalBadge">0 gravações registradas</p>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btnToggleAudioDrawer" onclick="alternarDrawer('drawerAudio', this, '+ Enviar áudio', 'Fechar')">+ Enviar áudio</button>
           </div>
@@ -1215,7 +1216,7 @@
                 <textarea id="audAnaliseIa" style="min-height:110px;" placeholder="Parecer gerado pelo Coach IA (editável)"></textarea>
               </div>
 
-              <button type="submit" class="btn btn-primary" id="btnSalvarAudio" style="width:100%;">Enviar áudio para o Drive</button>
+              <button type="submit" class="btn btn-primary" id="btnSalvarAudio" style="width:100%;">Salvar registro da gravação</button>
             </form>
           </div>
 
@@ -1534,12 +1535,24 @@
 
         <aside class="cifra-protocol-panel" id="cifraProtocolPanel" style="display:none;" aria-label="Painel de treino de memorização">
           <div class="protocol-grid">
+            <div class="tutor-mission-box" id="protoTutorCard">
+              <div class="tutor-mission-head">
+                <span>🎯 Missão de Hoje (Tutor)</span>
+                <span class="pill" id="protoSaudeBadge" style="display:none;"></span>
+              </div>
+              <p class="tutor-mission-text" id="protoTutorTexto">Mapeie os graus harmônicos (I-IV-V) e comece pelo Separe para Juntar.</p>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary btn-xs" id="btnAplicarMissaoTutor" onclick="aplicarMissaoHojeCifra()">Aplicar modo sugerido</button>
+              </div>
+            </div>
+
             <div class="protocol-box">
               <div class="protocol-title">1. Tela Fechada <span class="pill" id="protoEspiadasBadge">0 espiadas</span></div>
               <p class="protocol-desc">Leia 2x e feche a tela. Só espie onde travar.</p>
               <div class="row-wrap">
                 <button type="button" class="btn btn-primary btn-xs" id="btnTelaFechada" onclick="alternarTelaFechadaCifra()">🙈 Fechar Tela</button>
-                <button type="button" class="btn btn-xs" onclick="registrarPassadaMemorizacao()">✓ Concluí sem travar</button>
+                <button type="button" class="btn btn-ok btn-xs" onclick="registrarPassadaMemorizacao(true)">✓ Passada limpa</button>
+                <button type="button" class="btn btn-xs" onclick="registrarPassadaMemorizacao(false)">⚠ Travei (revisar em 2d)</button>
               </div>
             </div>
 

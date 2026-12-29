@@ -1,4 +1,4 @@
-const CACHE_NAME = 'palcolab-static-v14';
+const CACHE_NAME = 'palcolab-static-v15';
 const CDN_CACHE_NAME = 'palcolab-cdn-v2';
 const STATIC_ASSETS = [
   './',

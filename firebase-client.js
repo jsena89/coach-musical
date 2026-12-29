@@ -244,7 +244,13 @@ function mapMusicaParaApp(d) {
     'Link Cifra Club': d.linkCifraClub || '',
     'Link Spotify': d.linkSpotify || '',
     'Link YT Music': d.linkYtMusic || '',
-    'Cifra Texto': d.cifraTexto || ''
+    'Cifra Texto': d.cifraTexto || '',
+    'Mem Nivel': typeof d.memNivel === 'number' ? d.memNivel : 0,
+    'Mem Ultima Vez': d.memUltimaVez || '',
+    'Mem Intervalo Dias': typeof d.memIntervaloDias === 'number' ? d.memIntervaloDias : 0,
+    'Mem Passadas': typeof d.memPassadas === 'number' ? d.memPassadas : 0,
+    'Mem Costuras': typeof d.memCosturas === 'number' ? d.memCosturas : 0,
+    'Mem Steps': d.memSteps || '000'
   };
 }
 
@@ -653,6 +659,12 @@ async function executarAcao(action, payload) {
         linkSpotify: String((p.linkSpotify && String(p.linkSpotify).trim()) ? p.linkSpotify : autoLinks.spotify),
         linkYtMusic: String((p.linkYtMusic && String(p.linkYtMusic).trim()) ? p.linkYtMusic : autoLinks.ytMusic),
         cifraTexto: String(p.cifraTexto !== undefined ? p.cifraTexto : (ex.cifraTexto || '')).slice(0, 16000),
+        memNivel: typeof ex.memNivel === 'number' ? ex.memNivel : 0,
+        memUltimaVez: String(ex.memUltimaVez || '').slice(0, 20),
+        memIntervaloDias: typeof ex.memIntervaloDias === 'number' ? ex.memIntervaloDias : 0,
+        memPassadas: typeof ex.memPassadas === 'number' ? ex.memPassadas : 0,
+        memCosturas: typeof ex.memCosturas === 'number' ? ex.memCosturas : 0,
+        memSteps: String(ex.memSteps || '000').slice(0, 10),
         createdAt: ex.createdAt || agora,
         updatedAt: agora
       });
@@ -979,6 +991,22 @@ async function executarAcao(action, payload) {
       return { ok: true, idMusica: id, cifraTexto: texto };
     }
 
+    case 'salvarMemorizacaoMusica': {
+      const id = String(p.idMusica || '');
+      if (!id) throw new Error('Música não informada.');
+      const upd = {
+        memNivel: Math.max(0, Math.min(4, Math.round(Number(p.memNivel) || 0))),
+        memUltimaVez: String(p.memUltimaVez || '').slice(0, 20),
+        memIntervaloDias: Math.max(0, Math.min(365, Math.round(Number(p.memIntervaloDias) || 0))),
+        memPassadas: Math.max(0, Math.min(999, Math.round(Number(p.memPassadas) || 0))),
+        memCosturas: Math.max(0, Math.min(5, Math.round(Number(p.memCosturas) || 0))),
+        memSteps: String(p.memSteps || '000').slice(0, 10),
+        updatedAt: Date.now()
+      };
+      await updateDoc(doc(db, 'repertorio', id), upd);
+      return Object.assign({ ok: true, idMusica: id }, upd);
+    }
+
     case 'salvarSetlist': {
       const idSetlist = p.idSetlist || gerarId('SET-');
       const ref = doc(db, 'setlists', idSetlist);
@@ -1137,6 +1165,12 @@ async function executarAcao(action, payload) {
               linkSpotify: String(m.linkSpotify || autoLinks.spotify).slice(0, 1000),
               linkYtMusic: String(m.linkYtMusic || autoLinks.ytMusic).slice(0, 1000),
               cifraTexto: (prev && prev.cifraTexto) ? String(prev.cifraTexto).slice(0, 16000) : '',
+              memNivel: (prev && typeof prev.memNivel === 'number') ? prev.memNivel : 0,
+              memUltimaVez: (prev && prev.memUltimaVez) ? String(prev.memUltimaVez).slice(0, 20) : '',
+              memIntervaloDias: (prev && typeof prev.memIntervaloDias === 'number') ? prev.memIntervaloDias : 0,
+              memPassadas: (prev && typeof prev.memPassadas === 'number') ? prev.memPassadas : 0,
+              memCosturas: (prev && typeof prev.memCosturas === 'number') ? prev.memCosturas : 0,
+              memSteps: (prev && prev.memSteps) ? String(prev.memSteps).slice(0, 10) : '000',
               createdAt: (prev && typeof prev.createdAt === 'number') ? prev.createdAt : (agora + idx),
               updatedAt: agora
             });
