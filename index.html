@@ -181,146 +181,128 @@
     <!-- ==================== VIEW HOJE ==================== -->
     <section id="view-hoje" class="view">
       <div class="grid">
-        <div class="card hero-card">
-          <div class="row-between">
-            <div class="label" id="hojeTipo" style="margin:0;">Plano do Dia</div>
+        <div class="card hero-card" id="homeResumoCard">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div>
+              <div class="label" style="margin-bottom:2px;">Painel do Estúdio</div>
+              <h2 id="homeSaudacao" style="margin:0;">Sua semana musical</h2>
+            </div>
             <span class="pill pill-accent" id="wakeLockBadge" style="display:none;">Tela ativa</span>
           </div>
-          <h2 id="hojeInstrumento" style="margin-top:8px;">Carregando...</h2>
-          <p id="hojeSetup"></p>
 
-          <div class="hero-blocks" id="heroBlocksStrip"></div>
+          <div class="home-kpi-strip">
+            <div class="home-kpi">
+              <span class="home-kpi-val" id="homeKpiSemanaMin">0 min</span>
+              <span class="home-kpi-lbl">Nos últimos 7 dias</span>
+            </div>
+            <div class="home-kpi">
+              <span class="home-kpi-val" id="homeKpiDiasAtivos">0 dias</span>
+              <span class="home-kpi-lbl">Consistência (7d)</span>
+            </div>
+            <div class="home-kpi">
+              <span class="home-kpi-val" id="homeKpiMemoria">0</span>
+              <span class="home-kpi-lbl">Em treino / memória</span>
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-top:12px;">
+            <button type="button" class="btn btn-primary" onclick="abrirDrawerDiario()">+ Registrar prática</button>
+            <button type="button" class="btn" onclick="navegar('view-repertorio', document.getElementById('navBtnRepertorio'))">🎵 Repertório & Setlists</button>
+          </div>
+        </div>
+
+        <div id="manutencaoMemoriaBox" style="display:none;"></div>
+        <div id="homeRepertorioBox" style="display:none;"></div>
+        <div id="revisaoEspacadaBox" style="display:none;"></div>
+
+        <div class="card" id="painelPraticaAtiva">
+          <div class="row-between" style="gap:8px;flex-wrap:wrap;">
+            <div class="label" style="margin:0;">Metrônomo</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <select id="metroSubdiv" class="inline-select" onchange="alterarSubdivisao()" title="Subdivisão" style="min-width:96px;">
+                <option value="1">1x Semín.</option>
+                <option value="2">2x Colch.</option>
+                <option value="3">3x Terc.</option>
+                <option value="4">4x Semic.</option>
+              </select>
+              <select id="metroCompasso" class="inline-select" onchange="alterarCompasso()" title="Compasso" style="min-width:74px;">
+                <option value="4">4/4</option>
+                <option value="3">3/4</option>
+                <option value="2">2/4</option>
+                <option value="6">6/8</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="metro-bpm"><span id="bpmValor">90</span> <span style="font-size:16px;color:var(--muted);">BPM</span></div>
+
+          <div class="beat-dots" id="beatDots"></div>
+
+          <input type="range" id="bpmSlider" min="40" max="220" value="90" oninput="definirBpm(this.value)">
+
+          <div class="btn-row" style="margin-bottom:8px;justify-content:center;">
+            <button type="button" class="btn btn-sm" onclick="ajustarBpm(-5)">-5</button>
+            <button type="button" class="btn btn-sm" onclick="ajustarBpm(-1)">-1</button>
+            <button type="button" class="btn btn-sm" id="btnTapTempo" onclick="registrarTapTempo()">Tap</button>
+            <button type="button" class="btn btn-sm" onclick="ajustarBpm(1)">+1</button>
+            <button type="button" class="btn btn-sm" onclick="ajustarBpm(5)">+5</button>
+          </div>
+
+          <details class="metro-advanced" id="metroAdvancedBox">
+            <summary>Opções avançadas (Gap Click, Rampa e Rudimentos)</summary>
+            <div class="metro-advanced-body">
+              <label class="toggle-row">
+                <span>Gap Click (3 compassos ativos, 1 mudo)</span>
+                <input type="checkbox" id="metroGapToggle" onchange="alternarGapClick(this.checked)">
+              </label>
+
+              <label class="toggle-row" style="margin-top:6px;">
+                <span>Rampa de BPM (aceleração gradual)</span>
+                <input type="checkbox" id="metroRampToggle" onchange="alternarRampaBpm(this.checked)">
+              </label>
+
+              <div class="metro-ramp-row" id="metroRampConfig" style="display:none;">
+                <label>+BPM <input type="number" id="metroRampPasso" min="1" max="20" value="2"></label>
+                <label>a cada <input type="number" id="metroRampCompassos" min="1" max="16" value="4"> comp.</label>
+                <label>máx <input type="number" id="metroRampMax" min="50" max="220" value="160"></label>
+              </div>
+
+              <div class="field" style="margin:8px 0 6px;">
+                <label for="metroRudimento">Rudimento de Bateria (baquetagem visual)</label>
+                <select id="metroRudimento" onchange="alterarRudimento()">
+                  <option value="">Desativado</option>
+                  <option value="single">Single Stroke — R L R L</option>
+                  <option value="double">Double Stroke — R R L L</option>
+                  <option value="paradiddle">Single Paradiddle — R L R R L R L L</option>
+                  <option value="paradiddle_inv">Paradiddle Inverso — R L L R L R R L</option>
+                  <option value="double_paradiddle">Double Paradiddle — R L R L R R L R L R L L</option>
+                  <option value="triple_paradiddle">Triple Paradiddle — R L R L R L R R ...</option>
+                  <option value="paradiddle_diddle">Paradiddle-Diddle — R L R R L L</option>
+                  <option value="flam">Flam — lR rL</option>
+                  <option value="flam_tap">Flam Tap — lR R rL L</option>
+                  <option value="flam_accent">Flam Accent — lR L R rL R L</option>
+                  <option value="drag">Drag / Ruff — llR rrL</option>
+                  <option value="five_stroke">5-Stroke Roll — R R L L R</option>
+                  <option value="triplet_rll">Tercina — R L L</option>
+                  <option value="triplet_rrl">Tercina — R R L</option>
+                  <option value="swiss_triplet">Swiss Army Triplet — lR R L</option>
+                </select>
+              </div>
+              <div class="rudiment-strip" id="metroRudimentStrip" style="display:none;"></div>
+            </div>
+          </details>
 
           <div class="btn-row">
-            <button class="btn btn-primary" onclick="iniciarSessaoHoje()">Iniciar sessão</button>
-            <button class="btn" onclick="abrirDrawerDiario()">+ Registrar prática</button>
+            <button class="btn btn-primary" id="btnMetroToggle" onclick="alternarMetronomo()">Tocar</button>
           </div>
-        </div>
-
-        <div class="card card-subtle">
-          <div class="row-between" style="margin-bottom:4px;">
-            <div class="label" style="margin:0;">Desafio Mensal</div>
-            <span class="pill" id="desafioStatusBadge">Em andamento</span>
-          </div>
-          <h3 id="desafioTitulo" style="margin-bottom:2px;">Definir desafio</h3>
-          <p id="desafioDesc"></p>
-          <p id="desafioMetaExtra" style="margin-top:6px;font-size:12px;color:var(--text-soft);"></p>
-        </div>
-
-        <div id="revisaoEspacadaBox" style="display:none;"></div>
-        <div id="manutencaoMemoriaBox" style="display:none;"></div>
-
-        <div class="grid grid-2" id="painelPraticaAtiva">
-          <div class="card">
-            <div class="row-between">
-              <div class="label" style="margin:0;">Cronômetro</div>
-              <span class="pill" id="timerAcumulado">0 min</span>
-            </div>
-
-            <div class="seg-group">
-              <button class="seg-btn active" id="btnBloco1" onclick="selecionarBloco(1)">1. 5 min</button>
-              <button class="seg-btn" id="btnBloco2" onclick="selecionarBloco(2)">2. 15 min</button>
-              <button class="seg-btn" id="btnBloco3" onclick="selecionarBloco(3)">3. 10 min</button>
-            </div>
-
-            <div class="timer-display" id="timerDisplay">05:00</div>
-            <div class="timer-focus" id="timerFocus"></div>
-
-            <div class="btn-row">
-              <button class="btn btn-primary" id="btnTimerToggle" onclick="alternarTimer()">Iniciar</button>
-              <button class="btn" onclick="resetarTimer()">Zerar</button>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="row-between" style="gap:8px;flex-wrap:wrap;">
-              <div class="label" style="margin:0;">Metrônomo</div>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <select id="metroSubdiv" class="inline-select" onchange="alterarSubdivisao()" title="Subdivisão" style="min-width:96px;">
-                  <option value="1">1x Semín.</option>
-                  <option value="2">2x Colch.</option>
-                  <option value="3">3x Terc.</option>
-                  <option value="4">4x Semic.</option>
-                </select>
-                <select id="metroCompasso" class="inline-select" onchange="alterarCompasso()" title="Compasso" style="min-width:74px;">
-                  <option value="4">4/4</option>
-                  <option value="3">3/4</option>
-                  <option value="2">2/4</option>
-                  <option value="6">6/8</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="metro-bpm"><span id="bpmValor">90</span> <span style="font-size:16px;color:var(--muted);">BPM</span></div>
-
-            <div class="beat-dots" id="beatDots"></div>
-
-            <input type="range" id="bpmSlider" min="40" max="220" value="90" oninput="definirBpm(this.value)">
-
-            <div class="btn-row" style="margin-bottom:8px;justify-content:center;">
-              <button type="button" class="btn btn-sm" onclick="ajustarBpm(-5)">-5</button>
-              <button type="button" class="btn btn-sm" onclick="ajustarBpm(-1)">-1</button>
-              <button type="button" class="btn btn-sm" id="btnTapTempo" onclick="registrarTapTempo()">Tap</button>
-              <button type="button" class="btn btn-sm" onclick="ajustarBpm(1)">+1</button>
-              <button type="button" class="btn btn-sm" onclick="ajustarBpm(5)">+5</button>
-            </div>
-
-            <details class="metro-advanced" id="metroAdvancedBox">
-              <summary>Opções avançadas (Gap Click, Rampa e Rudimentos)</summary>
-              <div class="metro-advanced-body">
-                <label class="toggle-row">
-                  <span>Gap Click (3 compassos ativos, 1 mudo)</span>
-                  <input type="checkbox" id="metroGapToggle" onchange="alternarGapClick(this.checked)">
-                </label>
-
-                <label class="toggle-row" style="margin-top:6px;">
-                  <span>Rampa de BPM (aceleração gradual)</span>
-                  <input type="checkbox" id="metroRampToggle" onchange="alternarRampaBpm(this.checked)">
-                </label>
-
-                <div class="metro-ramp-row" id="metroRampConfig" style="display:none;">
-                  <label>+BPM <input type="number" id="metroRampPasso" min="1" max="20" value="2"></label>
-                  <label>a cada <input type="number" id="metroRampCompassos" min="1" max="16" value="4"> comp.</label>
-                  <label>máx <input type="number" id="metroRampMax" min="50" max="220" value="160"></label>
-                </div>
-
-                <div class="field" style="margin:8px 0 6px;">
-                  <label for="metroRudimento">Rudimento de Bateria (baquetagem visual)</label>
-                  <select id="metroRudimento" onchange="alterarRudimento()">
-                    <option value="">Desativado</option>
-                    <option value="single">Single Stroke — R L R L</option>
-                    <option value="double">Double Stroke — R R L L</option>
-                    <option value="paradiddle">Single Paradiddle — R L R R L R L L</option>
-                    <option value="paradiddle_inv">Paradiddle Inverso — R L L R L R R L</option>
-                    <option value="double_paradiddle">Double Paradiddle — R L R L R R L R L R L L</option>
-                    <option value="triple_paradiddle">Triple Paradiddle — R L R L R L R R ...</option>
-                    <option value="paradiddle_diddle">Paradiddle-Diddle — R L R R L L</option>
-                    <option value="flam">Flam — lR rL</option>
-                    <option value="flam_tap">Flam Tap — lR R rL L</option>
-                    <option value="flam_accent">Flam Accent — lR L R rL R L</option>
-                    <option value="drag">Drag / Ruff — llR rrL</option>
-                    <option value="five_stroke">5-Stroke Roll — R R L L R</option>
-                    <option value="triplet_rll">Tercina — R L L</option>
-                    <option value="triplet_rrl">Tercina — R R L</option>
-                    <option value="swiss_triplet">Swiss Army Triplet — lR R L</option>
-                  </select>
-                </div>
-                <div class="rudiment-strip" id="metroRudimentStrip" style="display:none;"></div>
-              </div>
-            </details>
-
-            <div class="btn-row">
-              <button class="btn btn-primary" id="btnMetroToggle" onclick="alternarMetronomo()">Tocar</button>
-            </div>
-            <div class="metro-kbd-hint">Teclado: Espaço (Play/Stop) • T (Tap) • +/- (BPM)</div>
-          </div>
+          <div class="metro-kbd-hint">Teclado: Espaço (Play/Stop) • T (Tap) • +/- (BPM)</div>
         </div>
 
         <div class="card" id="cardDiarioForm">
           <div class="row-between">
             <div>
               <div class="label" style="margin-bottom:2px;">Diário de Prática</div>
-              <p>Registro e histórico de sessões.</p>
+              <p>Registre suas descobertas e observações da sessão.</p>
             </div>
             <button class="btn btn-primary btn-sm" id="btnToggleDiarioDrawer" onclick="alternarDrawer('drawerDiario', this, '+ Nova sessão', 'Fechar')">+ Nova sessão</button>
           </div>
@@ -337,25 +319,43 @@
               <div class="form-grid-2">
                 <div class="field">
                   <label for="regInstrumento">Instrumento ou Frente</label>
-                  <select id="regInstrumento" required></select>
+                  <select id="regInstrumento" onchange="atualizarPerguntasDiario()" required></select>
                 </div>
                 <div class="field">
                   <label for="regMinutos">Duração (min)</label>
-                  <input type="number" id="regMinutos" min="1" max="240" value="30" required>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input type="number" id="regMinutos" min="1" max="240" value="30" required style="flex:1;min-width:0;">
+                    <button type="button" class="btn btn-xs" onclick="document.getElementById('regMinutos').value=15">15m</button>
+                    <button type="button" class="btn btn-xs" onclick="document.getElementById('regMinutos').value=30">30m</button>
+                    <button type="button" class="btn btn-xs" onclick="document.getElementById('regMinutos').value=45">45m</button>
+                    <button type="button" class="btn btn-xs" onclick="document.getElementById('regMinutos').value=60">60m</button>
+                  </div>
                 </div>
               </div>
 
               <div class="field">
-                <label>Avaliação da sessão</label>
-                <div class="seg-group" style="margin:0;">
-                  <button type="button" class="seg-btn active" data-sensacao="Leve" onclick="selecionarSensacao(this)">Leve</button>
-                  <button type="button" class="seg-btn" data-sensacao="Desafiador" onclick="selecionarSensacao(this)">Desafiador</button>
-                  <button type="button" class="seg-btn" data-sensacao="Travado" onclick="selecionarSensacao(this)">Travado</button>
+                <label>Como foi a sessão?</label>
+                <div class="status-5-grid" id="diarioSensacaoGrid">
+                  <button type="button" class="seg-btn" data-sensacao="Travado" onclick="selecionarSensacao(this)">🧱 Travado</button>
+                  <button type="button" class="seg-btn" data-sensacao="Oscilando" onclick="selecionarSensacao(this)">🌀 Oscilando</button>
+                  <button type="button" class="seg-btn active" data-sensacao="Focado" onclick="selecionarSensacao(this)">🎯 Focado</button>
+                  <button type="button" class="seg-btn" data-sensacao="Evoluindo" onclick="selecionarSensacao(this)">⚡ Evoluindo</button>
+                  <button type="button" class="seg-btn" data-sensacao="Fluindo" onclick="selecionarSensacao(this)">🔥 Fluindo</button>
                 </div>
               </div>
 
+              <div class="field">
+                <label for="regPergunta1" id="labelPergunta1">O que chamou mais a sua atenção durante a prática de hoje?</label>
+                <textarea id="regPergunta1" rows="2" placeholder="Descreva o que você percebeu no som, no tempo ou no movimento..."></textarea>
+              </div>
+
+              <div class="field">
+                <label for="regPergunta2" id="labelPergunta2">Em qual trecho ou aspecto você sentiu maior contraste entre o esperado e o realizado?</label>
+                <textarea id="regPergunta2" rows="2" placeholder="Registre detalhes que ajudem a retomar esse estudo na próxima sessão..."></textarea>
+              </div>
+
               <div style="margin-bottom:12px;">
-                <button type="button" class="btn btn-ghost btn-sm" id="btnMaisDetalhesDiario" onclick="alternarDetalhesDiario()">+ Campos opcionais</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnMaisDetalhesDiario" onclick="alternarDetalhesDiario()">+ Data, música/app e notas extras</button>
               </div>
 
               <div id="diarioDetalhesExtras" style="display:none;">
@@ -365,28 +365,30 @@
                     <input type="date" id="regData">
                   </div>
                   <div class="field">
-                    <label for="regTipo">Tipo de Registro</label>
-                    <select id="regTipo">
-                      <option value="Rotina do Dia">Rotina do Dia</option>
-                      <option value="Treino Livre">Treino Livre</option>
-                    </select>
+                    <label for="regMusicaApp">Música, Aula ou App</label>
+                    <input type="text" id="regMusicaApp" placeholder="Ex: Melodics, YouTube, GarageBand ou música">
                   </div>
                 </div>
 
                 <div class="form-grid-2 stack-mobile">
                   <div class="field">
-                    <label for="regBpm">BPM Alcançado</label>
-                    <input type="number" id="regBpm" min="30" max="260" placeholder="Ex: 90">
+                    <label for="regTipo">Contexto (opcional)</label>
+                    <select id="regTipo">
+                      <option value="Treino Livre">Treino Livre</option>
+                      <option value="Repertório">Repertório</option>
+                      <option value="Aula">Aula / Curso</option>
+                      <option value="Rotina do Dia">Rotina do Dia</option>
+                    </select>
                   </div>
                   <div class="field">
-                    <label for="regMusicaApp">Música ou Software</label>
-                    <input type="text" id="regMusicaApp" placeholder="Ex: Yousician ou GarageBand">
+                    <label for="regBpm">BPM (opcional)</label>
+                    <input type="number" id="regBpm" min="30" max="260" placeholder="Opcional">
                   </div>
                 </div>
 
                 <div class="field">
-                  <label for="regAnotacoes">Anotações</label>
-                  <textarea id="regAnotacoes" placeholder="Observações técnicas da sessão"></textarea>
+                  <label for="regAnotacoes">Anotações livres adicionais</label>
+                  <textarea id="regAnotacoes" placeholder="Outras observações da sessão"></textarea>
                 </div>
               </div>
 
@@ -1484,10 +1486,7 @@
     <div class="cifra-sheet">
       <div class="cifra-header">
         <div style="min-width:0;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <h3 id="cifraModalTitle" style="margin:0;font-size:17px;">Cifra</h3>
-            <span class="pill" id="cifraMasteryBadge" style="display:none;"></span>
-          </div>
+          <h3 id="cifraModalTitle" style="margin:0;font-size:17px;">Cifra</h3>
           <div id="cifraModalSub" style="font-size:12.5px;color:var(--muted);"></div>
         </div>
         <button type="button" class="btn btn-sm btn-danger" onclick="fecharModalCifra()">✕ Fechar</button>
@@ -1496,13 +1495,49 @@
         <button type="button" class="btn btn-xs" onclick="transporCifraModal(-1)">-1 st</button>
         <span class="pill pill-accent" id="cifraModalSemitons">Tom original</span>
         <button type="button" class="btn btn-xs" onclick="transporCifraModal(1)">+1 st</button>
-        <button type="button" class="btn btn-xs" id="btnCifraFuncao" onclick="alternarFuncaoHarmonicaCifra()">I-IV-V: Off</button>
         <button type="button" class="btn btn-xs" id="btnCifraAutoScroll" onclick="alternarAutoScrollCifra()">▶ Rolagem</button>
-        <button type="button" class="btn btn-xs" id="btnCifraProtocolo" onclick="alternarPainelProtocoloCifra()">🧠 Treino</button>
         <button type="button" class="btn btn-xs" id="btnCifraEditarToggle" onclick="alternarEdicaoCifraModal()">✎ Editar</button>
       </div>
 
-      <div class="cifra-mem-bar" id="cifraMemBar">
+      <div class="cifra-view-wrap">
+        <div id="cifraViewArea" class="cifra-content"></div>
+      </div>
+
+      <div id="cifraEditArea" style="display:none;padding:14px;">
+        <textarea id="cifraModalTextarea" rows="12" style="width:100%;font-family:'JetBrains Mono',monospace;font-size:13.5px;" placeholder="Cole a cifra com acordes aqui..."></textarea>
+        <div class="btn-row" style="margin-top:10px;">
+          <button type="button" class="btn btn-primary" id="btnSalvarCifraModal" onclick="salvarCifraDoModal()">Salvar cifra</button>
+          <button type="button" class="btn" onclick="alternarEdicaoCifraModal(false)">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tela Dedicada de Treino de Memorização -->
+  <div class="treino-overlay" id="treinoMusicaOverlay" role="dialog" aria-modal="true" aria-labelledby="treinoModalTitle">
+    <div class="treino-shell">
+      <header class="treino-topbar">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="pill pill-accent" style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;">Estúdio de Treino</span>
+            <h2 id="treinoModalTitle" style="margin:0;font-size:18px;line-height:1.2;">Música</h2>
+            <span class="pill" id="treinoMasteryBadge" style="display:none;"></span>
+            <span class="pill" id="treinoSaudeBadge" style="display:none;"></span>
+          </div>
+          <div id="treinoModalSub" style="font-size:12.5px;color:var(--muted);margin-top:3px;"></div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-danger" id="btnTreinoZerar" onclick="zerarProgressoMusicaTreino()">↺ Zerar música</button>
+          <button type="button" class="btn btn-sm" onclick="fecharTelaTreinoMusica()">✕ Sair</button>
+        </div>
+      </header>
+
+      <div class="treino-undo-banner" id="treinoUndoBanner" style="display:none;" role="status" aria-live="polite">
+        <span id="treinoUndoMsg">Registros de treino desta música foram zerados.</span>
+        <button type="button" class="btn btn-xs btn-primary" onclick="reverterZerarMusicaTreino()">↩ Reverter</button>
+      </div>
+
+      <div class="treino-controls">
         <div class="cifra-mem-group">
           <span class="cifra-mem-label">Acordes:</span>
           <button type="button" class="btn btn-xs btn-primary" data-chord-mode="all" onclick="definirModoAcordesCifra('all')">Todos</button>
@@ -1515,16 +1550,20 @@
           <button type="button" class="btn btn-xs" data-lyric-mode="start" onclick="definirModoLetraCifra('start')">Início</button>
           <button type="button" class="btn btn-xs" data-lyric-mode="none" onclick="definirModoLetraCifra('none')">Ocultar</button>
         </div>
+        <div class="cifra-mem-group">
+          <button type="button" class="btn btn-xs" id="btnTreinoFuncao" onclick="alternarFuncaoHarmonicaCifra()">I-IV-V: Off</button>
+          <button type="button" class="btn btn-xs" id="btnTreinoAutoScroll" onclick="alternarAutoScrollTreino()">▶ Rolagem</button>
+        </div>
       </div>
 
-      <div class="cifra-body-split">
-        <div class="cifra-view-wrap">
-          <div id="cifraViewArea" class="cifra-content"></div>
-          <div id="cifraBlackoutCurtain" class="cifra-curtain" style="display:none;">
+      <div class="treino-split">
+        <div class="treino-main">
+          <div id="treinoCifraArea" class="cifra-content treino-cifra-content"></div>
+          <div id="treinoBlackoutCurtain" class="cifra-curtain" style="display:none;">
             <div class="cifra-curtain-inner">
-              <div style="font-size:32px;margin-bottom:8px;">🙈</div>
-              <h4 style="margin:0 0 6px;">Tela Fechada — Toque de Memória</h4>
-              <p style="font-size:13px;color:var(--text-soft);margin:0 0 14px;">Vá até onde conseguir. Se travar, espie o trecho exato e feche de novo.</p>
+              <div style="font-size:36px;margin-bottom:8px;">🙈</div>
+              <h4 style="margin:0 0 6px;font-size:17px;">Tela Fechada — Toque de Memória</h4>
+              <p style="font-size:13px;color:var(--text-soft);margin:0 0 16px;">Vá até onde conseguir sem olhar. Se travar, espie 3 segundos no ponto exato e feche novamente.</p>
               <div class="btn-row" style="justify-content:center;">
                 <button type="button" class="btn btn-primary btn-sm" onclick="espiarTelaFechada(3500)">👁️ Espiar 3s</button>
                 <button type="button" class="btn btn-sm" onclick="alternarTelaFechadaCifra(false)">Abrir tela</button>
@@ -1533,11 +1572,11 @@
           </div>
         </div>
 
-        <aside class="cifra-protocol-panel" id="cifraProtocolPanel" style="display:none;" aria-label="Painel de treino de memorização">
+        <aside class="treino-sidebar" aria-label="Protocolo de treino e memorização">
           <div class="protocol-grid">
             <div class="tutor-mission-box" id="protoTutorCard">
               <div class="tutor-mission-head">
-                <span>🎯 Missão de Hoje (Tutor)</span>
+                <span>🎯 Missão de Hoje</span>
                 <span class="pill" id="protoSaudeBadge" style="display:none;"></span>
               </div>
               <p class="tutor-mission-text" id="protoTutorTexto">Mapeie os graus harmônicos (I-IV-V) e comece pelo Separe para Juntar.</p>
@@ -1548,7 +1587,7 @@
 
             <div class="protocol-box">
               <div class="protocol-title">1. Tela Fechada <span class="pill" id="protoEspiadasBadge">0 espiadas</span></div>
-              <p class="protocol-desc">Leia 2x e feche a tela. Só espie onde travar.</p>
+              <p class="protocol-desc">Leia 2x para mapear a estrutura e feche a tela. Só espie o ponto onde travar.</p>
               <div class="row-wrap">
                 <button type="button" class="btn btn-primary btn-xs" id="btnTelaFechada" onclick="alternarTelaFechadaCifra()">🙈 Fechar Tela</button>
                 <button type="button" class="btn btn-ok btn-xs" onclick="registrarPassadaMemorizacao(true)">✓ Passada limpa</button>
@@ -1567,7 +1606,7 @@
 
             <div class="protocol-box">
               <div class="protocol-title">3. Treine as Costuras <span class="pill pill-accent" id="protoCosturaBadge">0 / 5</span></div>
-              <p class="protocol-desc">Isole 2 compassos antes + 2 depois da virada e repita 5x.</p>
+              <p class="protocol-desc">Isole 2 compassos antes + 2 depois da virada e repita 5 vezes seguidas.</p>
               <div class="row-wrap">
                 <button type="button" class="btn btn-primary btn-xs" onclick="incrementarCosturaProtocolo()">+1 Repetição</button>
                 <button type="button" class="btn btn-xs" onclick="zerarCosturaProtocolo()">Zerar</button>
@@ -1576,14 +1615,6 @@
             </div>
           </div>
         </aside>
-      </div>
-
-      <div id="cifraEditArea" style="display:none;padding:14px;">
-        <textarea id="cifraModalTextarea" rows="12" style="width:100%;font-family:'JetBrains Mono',monospace;font-size:13.5px;" placeholder="Cole a cifra com acordes aqui..."></textarea>
-        <div class="btn-row" style="margin-top:10px;">
-          <button type="button" class="btn btn-primary" id="btnSalvarCifraModal" onclick="salvarCifraDoModal()">Salvar cifra</button>
-          <button type="button" class="btn" onclick="alternarEdicaoCifraModal(false)">Cancelar</button>
-        </div>
       </div>
     </div>
   </div>

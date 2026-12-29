@@ -679,7 +679,7 @@ const OPCOES_POR_INSTRUMENTO = {
 // ==================== STATE ====================
 let APP_STATE = null;
 let PLANO_HOJE = null;
-let SENSACAO_SELECIONADA = 'Leve';
+let SENSACAO_SELECIONADA = 'Focado';
 let DIARIO_VER_TODOS = false;
 let DIARIO_ABERTO_ID = null;
 let MUSICA_ABERTA_ID = null;
@@ -1009,6 +1009,7 @@ function abrirDrawerDiario() {
   if (!document.getElementById('regData').value) {
     document.getElementById('regData').value = APP_STATE.dataIso;
   }
+  if (typeof atualizarPerguntasDiario === 'function') atualizarPerguntasDiario();
   document.getElementById('cardDiarioForm').scrollIntoView({ behavior: 'smooth' });
 }
 
@@ -1021,8 +1022,115 @@ function alternarDetalhesDiario() {
 }
 
 function iniciarSessaoHoje() {
-  document.getElementById('painelPraticaAtiva').scrollIntoView({ behavior: 'smooth' });
-  if (!TIMER_ID) alternarTimer();
+  const el = document.getElementById('painelPraticaAtiva');
+  if (el) el.scrollIntoView({ behavior: 'smooth' });
+}
+
+function renderizarHomeStudio() {
+  const diario = (APP_STATE && Array.isArray(APP_STATE.diarioCompleto)) ? APP_STATE.diarioCompleto : [];
+  const repertorio = (APP_STATE && Array.isArray(APP_STATE.repertorio)) ? APP_STATE.repertorio : [];
+
+  const hoje = new Date();
+  const corte = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 6);
+  const corteIso = corte.getFullYear() + '-' + ('0' + (corte.getMonth() + 1)).slice(-2) + '-' + ('0' + corte.getDate()).slice(-2);
+
+  let minSemana = 0;
+  const diasSet = new Set();
+  diario.forEach(function(r) {
+    const dt = String(r['Data'] || '').slice(0, 10);
+    if (dt && dt >= corteIso) {
+      minSemana += Number(r['Minutos Praticados']) || 0;
+      diasSet.add(dt);
+    }
+  });
+
+  let emTreinoMemoria = 0;
+  repertorio.forEach(function(m) {
+    const prog = typeof lerProgressoMemorizacao === 'function' ? lerProgressoMemorizacao(m['ID Música']) : null;
+    const badge = (prog && typeof calcularNivelMemorizacao === 'function') ? calcularNivelMemorizacao(prog) : null;
+    if (badge && badge.nivel >= 1) emTreinoMemoria++;
+  });
+
+  const elMin = document.getElementById('homeKpiSemanaMin');
+  const elDias = document.getElementById('homeKpiDiasAtivos');
+  const elMem = document.getElementById('homeKpiMemoria');
+  const elSaud = document.getElementById('homeSaudacao');
+  if (elMin) elMin.textContent = minSemana >= 60 ? (Math.floor(minSemana / 60) + 'h ' + (minSemana % 60) + 'm') : (minSemana + ' min');
+  if (elDias) elDias.textContent = diasSet.size + (diasSet.size === 1 ? ' dia' : ' dias');
+  if (elMem) elMem.textContent = String(emTreinoMemoria);
+  if (elSaud) {
+    const hora = hoje.getHours();
+    const saud = hora < 12 ? 'Bom dia' : (hora < 18 ? 'Boa tarde' : 'Boa noite');
+    elSaud.textContent = saud + ' — seu estúdio';
+  }
+
+  renderizarHomeRepertorio();
+}
+
+function renderizarHomeRepertorio() {
+  const box = document.getElementById('homeRepertorioBox');
+  if (!box || !APP_STATE) return;
+
+  const setlists = (typeof obterSetlistsSalvos === 'function') ? obterSetlistsSalvos().slice(0, 2) : [];
+  const musicasAtivas = (APP_STATE.repertorio || []).filter(function(m) {
+    const cols = ['Status Guitarra', 'Status Violão', 'Status Piano', 'Status Bateria', 'Status Voz', 'Status Baixo'];
+    return cols.some(function(c) {
+      const v = m[c] || '';
+      return v === 'Em estudo' || v === 'Quase lá';
+    });
+  }).slice(0, 4);
+
+  if (!setlists.length && !musicasAtivas.length) {
+    box.style.display = 'none';
+    box.innerHTML = '';
+    return;
+  }
+
+  box.style.display = 'block';
+  let html = '<div class="card">' +
+    '<div class="row-between" style="margin-bottom:8px;">' +
+      '<div>' +
+        '<div class="label" style="margin-bottom:2px;">Repertório em Andamento</div>' +
+        '<p style="font-size:12.5px;">Acesso rápido aos seus setlists e músicas em ensaio.</p>' +
+      '</div>' +
+      '<button type="button" class="btn btn-xs" onclick="navegar(\'view-repertorio\', document.getElementById(\'navBtnRepertorio\'))">Ver tudo</button>' +
+    '</div>' +
+    '<div class="home-repertorio-grid">';
+
+  setlists.forEach(function(sl) {
+    const qtd = (sl.ids || []).length;
+    html += '<div class="home-rep-row">' +
+      '<div style="min-width:0;flex:1;">' +
+        '<strong style="font-size:14px;">📋 ' + esc(sl.nome) + '</strong>' +
+        '<div style="font-size:12px;color:var(--muted);">Setlist salvo • ' + qtd + (qtd === 1 ? ' música' : ' músicas') + '</div>' +
+      '</div>' +
+      '<div class="row-wrap">' +
+        '<button type="button" class="btn btn-xs" onclick="abrirFolhaSetlist(\'' + esc(sl.id) + '\')">Folha</button>' +
+        '<button type="button" class="btn btn-primary btn-xs" onclick="iniciarSetlistSalvo(\'' + esc(sl.id) + '\')">▶ Ensaio</button>' +
+      '</div>' +
+    '</div>';
+  });
+
+  musicasAtivas.forEach(function(m) {
+    const id = m['ID Música'];
+    const prog = typeof lerProgressoMemorizacao === 'function' ? lerProgressoMemorizacao(id) : null;
+    const badge = (prog && typeof calcularNivelMemorizacao === 'function') ? calcularNivelMemorizacao(prog) : null;
+    html += '<div class="home-rep-row">' +
+      '<div style="min-width:0;flex:1;">' +
+        '<strong style="font-size:14px;">' + esc(m['Título']) + '</strong>' +
+        '<div style="font-size:12px;color:var(--muted);">' + esc([m['Artista'], m['Tom Prática'] || m['Tonalidade']].filter(Boolean).join(' • ')) +
+          (badge && badge.nivel > 0 ? ' • ' + esc(badge.rotulo) : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="row-wrap">' +
+        '<button type="button" class="btn btn-xs" onclick="abrirModalCifra(\'' + esc(id) + '\')">📄 Cifra</button>' +
+        '<button type="button" class="btn btn-primary btn-xs" onclick="abrirTelaTreinoMusica(\'' + esc(id) + '\')">🧠 Treinar</button>' +
+      '</div>' +
+    '</div>';
+  });
+
+  html += '</div></div>';
+  box.innerHTML = html;
 }
 
 // ==================== MAIN RENDER ====================
@@ -1031,72 +1139,28 @@ function renderizarTudo(resetarTimerInicial) {
   document.getElementById('sideCountRep').textContent = String((APP_STATE.repertorio || []).length);
   document.getElementById('sideCountEst').textContent = String((APP_STATE.biblioteca || []).length);
 
-  const desafio = APP_STATE.desafioAtual;
-  if (desafio) {
-    document.getElementById('desafioTitulo').textContent = desafio['Título do Desafio'] || 'Sem título';
-    document.getElementById('desafioDesc').textContent = desafio['Descrição da Meta'] || '';
-    document.getElementById('desafioStatusBadge').textContent = desafio['Status'] || 'Em andamento';
-    const extras = [];
-    if (desafio['Mês Ano']) extras.push('Data: ' + formatarDataBr(desafio['Mês Ano']));
-    if (desafio['Instrumentos Previstos']) extras.push('Instrumentos: ' + desafio['Instrumentos Previstos']);
-    document.getElementById('desafioMetaExtra').textContent = extras.join(' • ');
-  } else {
-    document.getElementById('desafioTitulo').textContent = 'Nenhum desafio definido';
-    document.getElementById('desafioDesc').textContent = 'Configure o desafio na aba Gestão.';
-    document.getElementById('desafioStatusBadge').textContent = 'Inativo';
-    document.getElementById('desafioMetaExtra').textContent = '';
-  }
-
   BLOCOS_MIN[1] = Number(APP_STATE.configuracoes['BLOCO_1_MIN']) || 5;
   BLOCOS_MIN[2] = Number(APP_STATE.configuracoes['BLOCO_2_MIN']) || 15;
   BLOCOS_MIN[3] = Number(APP_STATE.configuracoes['BLOCO_3_MIN']) || 10;
-
-  document.getElementById('btnBloco1').textContent = '1. ' + BLOCOS_MIN[1] + ' min';
-  document.getElementById('btnBloco2').textContent = '2. ' + BLOCOS_MIN[2] + ' min';
-  document.getElementById('btnBloco3').textContent = '3. ' + BLOCOS_MIN[3] + ' min';
 
   PLANO_HOJE = (APP_STATE.planoSemanal || []).find(function(item) {
     return item['Dia da Semana'] === APP_STATE.diaAtual;
   });
 
-  if (PLANO_HOJE) {
-    const tituloInst = PLANO_HOJE['Instrumento Secundário']
-      ? emojiInstPlain(PLANO_HOJE['Instrumento Principal']) + ' + ' + emojiInstPlain(PLANO_HOJE['Instrumento Secundário'])
-      : emojiInstPlain(PLANO_HOJE['Instrumento Principal']);
-    document.getElementById('hojeTipo').textContent = PLANO_HOJE['Tipo de Sessão'] || 'Plano do Dia';
-    document.getElementById('hojeInstrumento').textContent = tituloInst;
-    document.getElementById('hojeSetup').textContent = 'Setup: ' + (PLANO_HOJE['Setup Padrão'] || 'Padrão');
-
-    document.getElementById('heroBlocksStrip').innerHTML =
-      '<button type="button" class="hero-block-pill" onclick="selecionarBloco(1);document.getElementById(\'painelPraticaAtiva\').scrollIntoView({behavior:\'smooth\'});">' +
-        '<div class="hero-block-min">Bloco 1 (' + BLOCOS_MIN[1] + ' min)</div>' +
-        '<div class="hero-block-text">' + esc(PLANO_HOJE['Foco Bloco 5 min'] || 'Aquecimento') + '</div>' +
-      '</button>' +
-      '<button type="button" class="hero-block-pill" onclick="selecionarBloco(2);document.getElementById(\'painelPraticaAtiva\').scrollIntoView({behavior:\'smooth\'});">' +
-        '<div class="hero-block-min">Bloco 2 (' + BLOCOS_MIN[2] + ' min)</div>' +
-        '<div class="hero-block-text">' + esc(PLANO_HOJE['Foco Bloco 15 min'] || 'Foco principal') + '</div>' +
-      '</button>' +
-      '<button type="button" class="hero-block-pill" onclick="selecionarBloco(3);document.getElementById(\'painelPraticaAtiva\').scrollIntoView({behavior:\'smooth\'});">' +
-        '<div class="hero-block-min">Bloco 3 (' + BLOCOS_MIN[3] + ' min)</div>' +
-        '<div class="hero-block-text">' + esc(PLANO_HOJE['Foco Bloco 10 min'] || 'Improviso') + '</div>' +
-      '</button>';
-  }
-
-  if (resetarTimerInicial && !TIMER_ID) {
-    selecionarBloco(1);
-  }
-  if (!document.getElementById('regData').value) {
+  if (document.getElementById('regData') && !document.getElementById('regData').value) {
     document.getElementById('regData').value = APP_STATE.dataIso;
   }
-  if (!document.getElementById('audData').value) {
+  if (document.getElementById('audData') && !document.getElementById('audData').value) {
     document.getElementById('audData').value = APP_STATE.dataIso;
   }
 
+  renderizarHomeStudio();
   renderizarBolinhasCompasso();
   renderizarRevisaoEspacada();
   if (typeof renderizarManutencaoMemoria === 'function') renderizarManutencaoMemoria();
   popularSeletorInstrumentos();
   popularSelectsGerais();
+  if (typeof atualizarPerguntasDiario === 'function') atualizarPerguntasDiario();
   definirBpmMusica(MUSICA_BPM_ATUAL);
   atualizarStatusGeminiUI();
   renderizarDiarioRecente();
@@ -1631,25 +1695,31 @@ function selecionarBloco(num) {
   BLOCO_ATUAL = num;
   SEGUNDOS_RESTANTES = BLOCOS_MIN[num] * 60;
   [1, 2, 3].forEach(function(n) {
-    document.getElementById('btnBloco' + n).classList.toggle('active', n === num);
+    const b = document.getElementById('btnBloco' + n);
+    if (b) b.classList.toggle('active', n === num);
   });
   const mapaFoco = {
     1: PLANO_HOJE ? PLANO_HOJE['Foco Bloco 5 min'] : 'Aquecimento',
     2: PLANO_HOJE ? PLANO_HOJE['Foco Bloco 15 min'] : 'Foco principal',
     3: PLANO_HOJE ? PLANO_HOJE['Foco Bloco 10 min'] : 'Improviso'
   };
-  document.getElementById('timerFocus').textContent = mapaFoco[num] || '';
+  const elFocus = document.getElementById('timerFocus');
+  if (elFocus) elFocus.textContent = mapaFoco[num] || '';
   atualizarDisplayTimer();
 }
 
 function atualizarDisplayTimer() {
   const m = Math.floor(SEGUNDOS_RESTANTES / 60);
   const s = SEGUNDOS_RESTANTES % 60;
-  document.getElementById('timerDisplay').textContent = ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2);
+  const elDisp = document.getElementById('timerDisplay');
+  if (elDisp) elDisp.textContent = ('0' + m).slice(-2) + ':' + ('0' + s).slice(-2);
   const minFeitos = Math.floor(SEGUNDOS_PRATICADOS / 60);
-  document.getElementById('timerAcumulado').textContent = minFeitos + ' min';
-  if (minFeitos > 0 && !document.getElementById('regIdEdit').value) {
-    document.getElementById('regMinutos').value = minFeitos;
+  const elAcum = document.getElementById('timerAcumulado');
+  if (elAcum) elAcum.textContent = minFeitos + ' min';
+  const elIdEdit = document.getElementById('regIdEdit');
+  const elMin = document.getElementById('regMinutos');
+  if (minFeitos > 0 && elIdEdit && !elIdEdit.value && elMin) {
+    elMin.value = minFeitos;
   }
   atualizarBarraSessao();
 }
@@ -1660,7 +1730,8 @@ function alternarTimer() {
   } else {
     garantirAudioCtx();
     if (SEGUNDOS_RESTANTES <= 0) SEGUNDOS_RESTANTES = BLOCOS_MIN[BLOCO_ATUAL] * 60;
-    document.getElementById('btnTimerToggle').textContent = 'Pausar';
+    const btnT = document.getElementById('btnTimerToggle');
+    if (btnT) btnT.textContent = 'Pausar';
     TIMER_ID = setInterval(function() {
       SEGUNDOS_RESTANTES--;
       SEGUNDOS_PRATICADOS++;
@@ -1677,7 +1748,8 @@ function alternarTimer() {
 
 function pararTimer() {
   if (TIMER_ID) { clearInterval(TIMER_ID); TIMER_ID = null; }
-  document.getElementById('btnTimerToggle').textContent = 'Iniciar';
+  const btnT = document.getElementById('btnTimerToggle');
+  if (btnT) btnT.textContent = 'Iniciar';
   atualizarWakeLock();
 }
 
@@ -1953,19 +2025,241 @@ document.addEventListener('keydown', function(ev) {
   }
 });
 
-// ==================== DIARIO (FULL CRUD) ====================
+// ==================== DIARIO (FULL CRUD + PERGUNTAS CONTEXTUAIS 5 STATUS) ====================
+const PERGUNTAS_DIARIO = {
+  Guitarra: {
+    Travado: [
+      'Em qual passagem ou mudança de posição o movimento interrompeu o pulso, e o que você percebeu acontecendo nas duas mãos nesse instante?',
+      'Que diferença sonora ou de tensão física apareceu entre tocar o trecho lentamente e tentar aproximá-lo do andamento desejado?'
+    ],
+    Oscilando: [
+      'Em quais momentos a clareza das notas ou a constância do ritmo se mantiveram estáveis, e o que mudou quando a execução perdeu regularidade?',
+      'Como a coordenação entre a palhetada e a digitação reagiu quando o trecho exigiu maior precisão?'
+    ],
+    Focado: [
+      'Que detalhe de articulação, limpeza de cordas ou sustentação do timbre você conseguiu observar com mais atenção hoje?',
+      'Como o som da frase se transformou ao longo das repetições conforme você refinava o ataque e a pressão nos trastes?'
+    ],
+    Evoluindo: [
+      'Qual passagem que antes exigia esforço consciente hoje respondeu com maior precisão, e o que mudou na sua forma de executá-la?',
+      'O que você percebeu de diferente na regularidade do pulso ou na definição do timbre em comparação às sessões anteriores?'
+    ],
+    Fluindo: [
+      'Que escolhas de dinâmica, timbre ou expressividade surgiram naturalmente quando a execução técnica deixou de exigir toda a sua atenção?',
+      'Qual trecho trouxe a sensação mais satisfatória de controle musical, e o que caracterizou o som que você conseguiu extrair ali?'
+    ]
+  },
+  'Violão': {
+    Travado: [
+      'Em qual troca de acorde ou padrão de mão direita o fluxo musical se quebrou, e qual movimento específico gerou maior resistência?',
+      'O que você notou na ressonância das cordas ou na postura da mão esquerda quando insistiu nesse trecho?'
+    ],
+    Oscilando: [
+      'Em que partes da música a levada se manteve regular e onde a acentuação ou a troca de acordes ainda perdeu firmeza?',
+      'Que diferença você ouviu no equilíbrio entre o som dos bordões e das cordas agudas ao longo da prática?'
+    ],
+    Focado: [
+      'Que aspecto da condução rítmica, do dedilhado ou da limpeza das pestanas ocupou sua escuta principal nesta sessão?',
+      'Como a projeção sonora e o equilíbrio entre acompanhamento e melodia responderam aos ajustes que você testou?'
+    ],
+    Evoluindo: [
+      'Qual transição de acordes ou padrão rítmico ganhou maior continuidade hoje, e o que você sentiu diferente na mão esquerda ou direita?',
+      'Que melhora na clareza do timbre ou na sustentação do andamento você notou ao revisitar esse material?'
+    ],
+    Fluindo: [
+      'Como a variação de intensidade e o controle do toque mudaram a intenção expressiva da música hoje?',
+      'Em qual momento você sentiu o violão respirando junto com o pulso da música, e o que contribuiu para essa unidade?'
+    ]
+  },
+  Bateria: {
+    Travado: [
+      'Em qual combinação entre mãos e pés a independência dos membros encontrou maior bloqueio, e qual membro tendeu a puxar ou atrasar o tempo?',
+      'O que você percebeu na consistência do pulso ou no rebote das baquetas quando tentou sustentar esse padrão?'
+    ],
+    Oscilando: [
+      'Em quais compassos o groove se manteve firme sobre o metrônomo e em que tipo de virada ou retomada o andamento oscilou?',
+      'Como se comportou o equilíbrio de volume entre bumbo, caixa e condução nos momentos mais exigentes?'
+    ],
+    Focado: [
+      'Que elemento do groove — precisão de subdivisão, acentuação, notas fantasmas ou controle de pedal — você investigou com maior detalhe hoje?',
+      'Como o som do kit e a sensação do pulso mudaram à medida que você buscou maior consistência entre os golpes?'
+    ],
+    Evoluindo: [
+      'Qual coordenação ou transição de virada respondeu com mais segurança hoje, e o que você percebeu diferente no seu controle motor?',
+      'Onde você notou maior estabilidade de andamento ou definição nas subdivisões em relação aos últimos estudos?'
+    ],
+    Fluindo: [
+      'Como a dinâmica, as intenções de acento e a musicalidade das viradas se comportaram quando o groove se estabilizou?',
+      'Que sensação física de relaxamento e controle de rebote permitiu sustentar o tempo com naturalidade hoje?'
+    ]
+  },
+  Piano: {
+    Travado: [
+      'Em qual passagem a coordenação entre mão esquerda e mão direita perdeu sincronia, e o que aconteceu com a leitura ou digitação nesse ponto?',
+      'Que sensação de rigidez nos dedos, punhos ou na condução dos acordes você percebeu ao enfrentar esse trecho?'
+    ],
+    Oscilando: [
+      'Em quais trechos o equilíbrio entre melodia e acompanhamento se manteve claro, e onde a precisão rítmica ou o dedilhado ainda vacilaram?',
+      'Como o uso do pedal de sustentação afetou a clareza harmônica das passagens que você praticou?'
+    ],
+    Focado: [
+      'Que detalhe de articulação, dedilhado, inversão de acordes ou controle de peso nas teclas você observou mais de perto hoje?',
+      'Como a sonoridade entre as duas mãos se equilibrou conforme você ajustou a intensidade de cada voz?'
+    ],
+    Evoluindo: [
+      'Qual passagem de independência entre as mãos ou encadeamento harmônico fluiu com maior segurança hoje, e o que mudou na sua execução?',
+      'Que avanço você percebeu na uniformidade do toque ou na fluidez da leitura e memorização?'
+    ],
+    Fluindo: [
+      'Que nuances de fraseado, dinâmica e pedal surgiram com naturalidade quando o texto musical já estava sob controle?',
+      'Qual trecho soou mais expressivo e equilibrado hoje, e o que caracterizou a sua interpretação nele?'
+    ]
+  },
+  Voz: {
+    Travado: [
+      'Em qual região da extensão vocal ou frase da música você sentiu maior esforço, perda de apoio ou instabilidade na afinação?',
+      'O que você percebeu na respiração, na abertura das vogais ou na tensão de garganta e mandíbula nesses momentos?'
+    ],
+    Oscilando: [
+      'Em quais trechos a emissão soou mais livre e afinada, e em que passagens a projeção ou a troca de registro ainda oscilaram?',
+      'Como o controle do fôlego influenciou o final das frases mais longas ou exigentes?'
+    ],
+    Focado: [
+      'Que aspecto da emissão vocal — apoio respiratório, ressonância, dicção ou precisão de afinação — guiou a sua escuta nesta prática?',
+      'Que diferença sonora você percebeu ao ajustar a postura, o fluxo de ar ou a articulação das sílabas?'
+    ],
+    Evoluindo: [
+      'Qual região, passagem de registro ou frase musical respondeu com menos esforço e mais estabilidade hoje?',
+      'O que você ouviu de diferente na clareza do timbre ou na segurança da afinação em comparação às práticas anteriores?'
+    ],
+    Fluindo: [
+      'Como a liberdade vocal permitiu explorar intenção, dinâmica e interpretação do texto ao longo da música?',
+      'Em qual momento a emissão pareceu mais natural e conectada à emoção da melodia, e como isso se refletiu no som?'
+    ]
+  },
+  Baixo: {
+    Travado: [
+      'Em qual trecho a precisão do tempo ou o abafamento das cordas soltas comprometeu a limpeza da linha de baixo?',
+      'O que você percebeu na resistência da mão esquerda ou na regularidade do ataque da mão direita?'
+    ],
+    Oscilando: [
+      'Em quais momentos a linha se encaixou de forma sólida no pulso, e onde a duração das notas ou a articulação ainda variaram?',
+      'Como se comportou o equilíbrio de volume entre as cordas mais graves e as mais agudas?'
+    ],
+    Focado: [
+      'Que detalhe de sustentação das notas, abafamento entre ataques ou condução harmônica você trabalhou com mais atenção?',
+      'Como a sensação de peso e firmeza do groove mudou conforme você refinou o ataque dos dedos?'
+    ],
+    Evoluindo: [
+      'Qual passagem de linha de baixo ou salto de cordas ganhou maior limpeza e definição hoje?',
+      'O que você notou de mais sólido na sua conexão com o pulso e no preenchimento harmônico?'
+    ],
+    Fluindo: [
+      'Como a variação de dinâmica e a escolha da duração de cada nota deram mais balanço e intenção à música hoje?',
+      'Qual trecho trouxe a melhor sensação de sustentação rítmica e harmônica durante a prática?'
+    ]
+  },
+  Ukulele: {
+    Travado: [
+      'Em qual mudança de acorde ou padrão de batida o movimento travou, e qual dedo ou gesto gerou maior atraso?',
+      'O que você observou na clareza das cordas e no posicionamento da mão esquerda nesse trecho?'
+    ],
+    Oscilando: [
+      'Em que partes a condução rítmica manteve regularidade e onde a troca de acordes ainda interrompeu a fluidez?',
+      'Como variou a projeção e o brilho do som entre as batidas para baixo e para cima?'
+    ],
+    Focado: [
+      'Que aspecto da batida, do dedilhado ou da limpeza dos acordes concentrou a sua atenção nesta sessão?',
+      'Como o som do instrumento respondeu às mudanças de leveza e precisão na mão direita?'
+    ],
+    Evoluindo: [
+      'Qual sequência de acordes ou levada ganhou maior agilidade e continuidade hoje?',
+      'Que diferença você ouviu na nitidez do timbre em comparação às práticas anteriores?'
+    ],
+    Fluindo: [
+      'Que nuances de ritmo e dinâmica tornaram o acompanhamento mais musical hoje?',
+      'Qual trecho soou mais equilibrado e prazeroso de sustentar do início ao fim?'
+    ]
+  },
+  Kalimba: {
+    Travado: [
+      'Em qual sequência de lâminas a alternância entre os polegares gerou hesitação ou erro de nota?',
+      'O que você percebeu na consistência do ataque e na leitura da distribuição das notas?'
+    ],
+    Oscilando: [
+      'Em quais frases a melodia soou uniforme e onde o ritmo ou a precisão dos polegares ainda oscilaram?',
+      'Como variou o volume entre as notas mais graves e as mais agudas ao longo do trecho?'
+    ],
+    Focado: [
+      'Que detalhe de equilíbrio de volume, sustentação da ressonância ou precisão entre os polegares você observou hoje?',
+      'Como a clareza da melodia mudou conforme você controlou a força de cada toque?'
+    ],
+    Evoluindo: [
+      'Qual fraseado ou padrão de alternância de polegares respondeu com mais segurança hoje?',
+      'Que melhora você percebeu na fluidez do andamento e na uniformidade do timbre?'
+    ],
+    Fluindo: [
+      'Como a delicadeza do toque e o controle de dinâmica enriqueceram a atmosfera da música hoje?',
+      'Qual passagem soou mais orgânica e expressiva durante a sessão?'
+    ]
+  },
+  default: {
+    Travado: [
+      'Qual conceito, trecho ou etapa gerou maior dificuldade de compreensão ou aplicação prática hoje?',
+      'O que exatamente ficou confuso ou incompleto na forma como você ouviu ou estruturou esse conteúdo?'
+    ],
+    Oscilando: [
+      'Quais partes do estudo ficaram claras com facilidade e onde a aplicação prática ainda exigiu hesitação?',
+      'Que padrão ou relação musical você começou a perceber, mas ainda precisa observar com mais calma?'
+    ],
+    Focado: [
+      'Qual relação musical, estrutura ou detalhe sonoro você investigou com maior profundidade nesta sessão?',
+      'Como essa observação mudou a forma como você escuta ou organiza o material estudado?'
+    ],
+    Evoluindo: [
+      'Qual conceito ou habilidade passou a fazer sentido prático hoje, e como isso se manifestou na sua escuta ou produção?',
+      'Que conexão nova você percebeu entre este estudo e o seu repertório ou seus instrumentos?'
+    ],
+    Fluindo: [
+      'Que ideias musicais, arranjos ou conexões criativas surgiram com naturalidade durante a sessão?',
+      'O que mais se destacou no resultado sonoro ou analítico que você alcançou hoje?'
+    ]
+  }
+};
+
+function normalizarStatusDiario(valor) {
+  const mapaLegado = { 'Leve': 'Fluindo', 'Desafiador': 'Oscilando' };
+  const norm = mapaLegado[valor] || valor;
+  const validos = ['Travado', 'Oscilando', 'Focado', 'Evoluindo', 'Fluindo'];
+  return validos.indexOf(norm) !== -1 ? norm : 'Focado';
+}
+
+function atualizarPerguntasDiario() {
+  const selInst = document.getElementById('regInstrumento');
+  const inst = selInst ? selInst.value : 'default';
+  const status = normalizarStatusDiario(SENSACAO_SELECIONADA);
+  const blocoInst = PERGUNTAS_DIARIO[inst] || PERGUNTAS_DIARIO.default;
+  const par = blocoInst[status] || PERGUNTAS_DIARIO.default.Focado;
+  const l1 = document.getElementById('labelPergunta1');
+  const l2 = document.getElementById('labelPergunta2');
+  if (l1) l1.textContent = '1. ' + par[0];
+  if (l2) l2.textContent = '2. ' + par[1];
+}
+
 function selecionarSensacao(botao) {
   SENSACAO_SELECIONADA = botao.getAttribute('data-sensacao');
   botao.parentElement.querySelectorAll('.seg-btn').forEach(function(b) {
     b.classList.toggle('active', b === botao);
   });
+  atualizarPerguntasDiario();
 }
 
 function definirSensacaoUI(valor) {
-  SENSACAO_SELECIONADA = valor || 'Leve';
+  SENSACAO_SELECIONADA = normalizarStatusDiario(valor);
   document.querySelectorAll('[data-sensacao]').forEach(function(b) {
     b.classList.toggle('active', b.getAttribute('data-sensacao') === SENSACAO_SELECIONADA);
   });
+  atualizarPerguntasDiario();
 }
 
 function editarPraticaSalva(btn) {
@@ -1977,10 +2271,14 @@ function editarPraticaSalva(btn) {
   document.getElementById('regInstrumento').value = item['Instrumento'] || 'Guitarra';
   document.getElementById('regMinutos').value = item['Minutos Praticados'] || '30';
   document.getElementById('regData').value = item['Data'] || APP_STATE.dataIso;
-  document.getElementById('regTipo').value = item['Tipo de Registro'] || 'Rotina do Dia';
+  document.getElementById('regTipo').value = item['Tipo de Registro'] || 'Treino Livre';
   document.getElementById('regBpm').value = item['BPM Alcançado'] || '';
   document.getElementById('regMusicaApp').value = item['Música ou App Externo'] || '';
   document.getElementById('regAnotacoes').value = item['Anotações'] || '';
+  const p1 = document.getElementById('regPergunta1');
+  const p2 = document.getElementById('regPergunta2');
+  if (p1) p1.value = '';
+  if (p2) p2.value = '';
   definirSensacaoUI(item['Sensação']);
 
   document.getElementById('diarioDetalhesExtras').style.display = 'block';
@@ -1999,13 +2297,18 @@ function cancelarEdicaoDiario() {
   document.getElementById('formDiario').reset();
   document.getElementById('regData').value = APP_STATE.dataIso;
   document.getElementById('regMinutos').value = '30';
-  definirSensacaoUI('Leve');
+  const p1 = document.getElementById('regPergunta1');
+  const p2 = document.getElementById('regPergunta2');
+  if (p1) p1.value = '';
+  if (p2) p2.value = '';
+  definirSensacaoUI('Focado');
   document.getElementById('diarioEditTag').style.display = 'none';
   document.getElementById('btnCancelarEdicaoDiario').style.display = 'none';
   document.getElementById('btnSalvarDiario').textContent = 'Salvar sessão';
   document.getElementById('drawerDiario').classList.remove('open');
   document.getElementById('btnToggleDiarioDrawer').textContent = '+ Nova sessão';
   popularSeletorInstrumentos();
+  atualizarPerguntasDiario();
 }
 
 const OFFLINE_DIARIO_KEY = 'COACH_MUSICAL_OFFLINE_DIARIO';
@@ -2079,6 +2382,7 @@ async function sincronizarFilaOfflineDiario(silencioso) {
     if (ultimaLista && APP_STATE) {
       APP_STATE.diarioCompleto = ultimaLista;
       salvarCacheLocal();
+      renderizarHomeStudio();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
     }
@@ -2105,6 +2409,18 @@ function enviarDiario(event) {
   const idEdit = document.getElementById('regIdEdit').value;
   btn.disabled = true; btn.textContent = 'Salvando...';
 
+  const r1 = (document.getElementById('regPergunta1') ? document.getElementById('regPergunta1').value : '').trim();
+  const r2 = (document.getElementById('regPergunta2') ? document.getElementById('regPergunta2').value : '').trim();
+  const l1 = (document.getElementById('labelPergunta1') ? document.getElementById('labelPergunta1').textContent : '').replace(/^\d+\.\s*/, '');
+  const l2 = (document.getElementById('labelPergunta2') ? document.getElementById('labelPergunta2').textContent : '').replace(/^\d+\.\s*/, '');
+  const extra = (document.getElementById('regAnotacoes') ? document.getElementById('regAnotacoes').value : '').trim();
+
+  const partesNotas = [];
+  if (r1) partesNotas.push('• ' + l1 + '\n' + r1);
+  if (r2) partesNotas.push('• ' + l2 + '\n' + r2);
+  if (extra) partesNotas.push(extra);
+  const anotacoesCombinadas = partesNotas.join('\n\n').slice(0, 3900);
+
   const payload = {
     idSessao: idEdit,
     data: document.getElementById('regData').value || APP_STATE.dataIso,
@@ -2113,8 +2429,8 @@ function enviarDiario(event) {
     tipoRegistro: document.getElementById('regTipo').value,
     sensacao: SENSACAO_SELECIONADA,
     musicaOuApp: document.getElementById('regMusicaApp').value.trim(),
-    bpm: document.getElementById('regBpm').value.trim() || (!idEdit && METRO_RODANDO ? String(METRO_BPM) : ''),
-    anotacoes: document.getElementById('regAnotacoes').value.trim()
+    bpm: document.getElementById('regBpm').value.trim(),
+    anotacoes: anotacoesCombinadas
   };
 
   if (!idEdit && !navigator.onLine) {
@@ -2144,6 +2460,7 @@ function enviarDiario(event) {
       'Anotações': payload.anotacoes
     };
     APP_STATE.diarioCompleto = snapshotAnterior.concat([tempItem]);
+    renderizarHomeStudio();
     renderizarDiarioRecente();
     renderizarDashboardEvolucao();
     cancelarEdicaoDiario();
@@ -2155,6 +2472,7 @@ function enviarDiario(event) {
     .then(function(listaAtualizada) {
       APP_STATE.diarioCompleto = listaAtualizada;
       salvarCacheLocal();
+      renderizarHomeStudio();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
       if (idEdit) {
@@ -2169,12 +2487,14 @@ function enviarDiario(event) {
         const fila = lerFilaOfflineDiario();
         fila.push(Object.assign({ _offlineId: 'OFF-' + Date.now() }, payload));
         salvarFilaOfflineDiario(fila);
+        renderizarHomeStudio();
         renderizarDiarioRecente();
         renderizarDashboardEvolucao();
         btn.disabled = false;
         mostrarToast('Sem conexão: sessão movida para a fila offline', 'warn');
         return;
       }
+      renderizarHomeStudio();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
       btn.disabled = false;
@@ -2190,6 +2510,7 @@ async function excluirPraticaSalva(btn) {
 
   const snapshot = (APP_STATE.diarioCompleto || []).slice();
   APP_STATE.diarioCompleto = snapshot.filter(function(item) { return item['ID Sessão'] !== id; });
+  renderizarHomeStudio();
   renderizarDiarioRecente();
   renderizarDashboardEvolucao();
   mostrarToast('Registro excluído', 'success');
@@ -2198,11 +2519,13 @@ async function excluirPraticaSalva(btn) {
     .then(function(listaAtualizada) {
       APP_STATE.diarioCompleto = listaAtualizada;
       salvarCacheLocal();
+      renderizarHomeStudio();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
     })
     .catch(function(e) {
       APP_STATE.diarioCompleto = snapshot;
+      renderizarHomeStudio();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
       mostrarToast('Erro: ' + e.message, 'error');
@@ -2221,9 +2544,10 @@ function alternarExpandirDiario(id) {
 }
 
 function classePillSensacao(sens) {
-  if (sens === 'Leve') return 'pill pill-ok';
+  if (sens === 'Fluindo' || sens === 'Leve') return 'pill pill-ok';
+  if (sens === 'Evoluindo' || sens === 'Focado') return 'pill pill-accent';
+  if (sens === 'Oscilando' || sens === 'Desafiador') return 'pill pill-warn';
   if (sens === 'Travado') return 'pill pill-danger';
-  if (sens === 'Desafiador') return 'pill pill-warn';
   return 'pill';
 }
 
@@ -3442,7 +3766,7 @@ function renderizarRepertorio() {
       detalheHtml =
         '<div class="compact-detail">' +
           '<div class="quick-links-bar">' +
-            '<button type="button" class="btn btn-primary btn-xs" onclick="abrirModalCifra(\'' + esc(id) + '\')">📄 ' + (m['Cifra Texto'] ? 'Ver Cifra / Treinar' : '+ Colar Cifra') + '</button>' +
+            '<button type="button" class="btn btn-xs" onclick="abrirModalCifra(\'' + esc(id) + '\')">📄 ' + (m['Cifra Texto'] ? 'Ver Cifra' : '+ Colar Cifra') + '</button>' +
             (hrefCc ? '<a href="' + esc(hrefCc) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Cifra Club</a>' : '') +
             (hrefCcBusca ? '<a href="' + esc(hrefCcBusca) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Buscar Cifra</a>' : '') +
             (hrefSp ? '<a href="' + esc(hrefSp) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs">Spotify</a>' : '') +
@@ -3454,7 +3778,7 @@ function renderizarRepertorio() {
           bpmBarHtml +
           '<div class="status-grid">' + selectsHtml + '</div>' +
           '<div class="row-wrap" style="margin-top:12px;">' +
-            '<button type="button" class="btn btn-primary btn-xs" data-id="' + esc(id) + '" onclick="praticarMusicaAgora(this)">▶ Praticar</button>' +
+            '<button type="button" class="btn btn-primary btn-xs" onclick="abrirTelaTreinoMusica(\'' + esc(id) + '\')">🧠 Treinar</button>' +
             '<button type="button" class="btn btn-xs" data-id="' + esc(id) + '" onclick="editarMusicaSalva(this)">Editar</button>' +
             '<button type="button" class="btn btn-xs btn-danger" data-id="' + esc(id) + '" onclick="excluirMusica(this)">Excluir</button>' +
           '</div>' +
@@ -4474,12 +4798,11 @@ async function excluirAulaSalva(btn) {
 function treinarAulaAgora(btn) {
   const bpm = Number(btn.getAttribute('data-bpm')) || 80;
   const titulo = btn.getAttribute('data-titulo') || 'Estudo';
-  selecionarBloco(2);
-  document.getElementById('timerFocus').textContent = titulo;
   definirBpm(bpm);
   navegar('view-hoje', document.getElementById('navBtnHoje'));
-  document.getElementById('painelPraticaAtiva').scrollIntoView({ behavior: 'smooth' });
-  mostrarToast('Bloco 2 + ' + bpm + ' BPM configurados');
+  const painel = document.getElementById('painelPraticaAtiva');
+  if (painel) painel.scrollIntoView({ behavior: 'smooth' });
+  mostrarToast(titulo + ' • ' + bpm + ' BPM configurados no metrônomo');
 }
 
 function renderizarEstudos() {
@@ -6576,9 +6899,7 @@ function renderizarManutencaoMemoria() {
 }
 
 function abrirTreinoColdStart(idMusica) {
-  abrirModalCifra(idMusica);
-  alternarPainelProtocoloCifra(true);
-  alternarTelaFechadaCifra(true);
+  abrirTelaTreinoMusica(idMusica, true);
 }
 
 function renderizarResumoMemoriaRepertorio() {
@@ -6650,13 +6971,13 @@ function calcularFuncaoHarmonica(acorde, tomBase) {
   return rom;
 }
 
-function obterTomAtualCifra(m, textoTransposto) {
+function obterTomAtualCifra(m, textoTransposto, semitonsOverride) {
+  const shift = typeof semitonsOverride === 'number' ? semitonsOverride : CIFRA_MODAL_SEMITONS;
   const tomOrig = (m && (m['Tom Prática'] || m['Tonalidade'])) || '';
   if (tomOrig) {
     const p = parseTonalidade(tomOrig);
-    if (p) return formatarTonalidade(p.idx + CIFRA_MODAL_SEMITONS, p.minor);
+    if (p) return formatarTonalidade(p.idx + shift, p.minor);
   }
-  // Infere pelo primeiro acorde da cifra se o tom não estiver preenchido
   const linhas = String(textoTransposto || '').split('\n');
   for (let i = 0; i < linhas.length; i++) {
     if (ehLinhaDeAcordes(linhas[i])) {
@@ -6731,7 +7052,6 @@ function destacarAcordesHtml(texto, opcoes) {
       return;
     }
 
-    // Linha de letra
     if (lyricMode === 'none') return;
     if (lyricMode === 'start') {
       const leading = (linha.match(/^\s*/) || [''])[0];
@@ -6752,6 +7072,11 @@ function destacarAcordesHtml(texto, opcoes) {
   return linhasOut.join('\n');
 }
 
+let TREINO_MUSICA_ID = '';
+let TREINO_AUTOSCROLL_ID = null;
+let TREINO_UNDO_SNAPSHOT = null;
+let TREINO_UNDO_TIMER = null;
+
 function revelarElementoCifra(el) {
   if (!el || el.classList.contains('revealed')) return;
   el.classList.add('revealed');
@@ -6764,40 +7089,28 @@ function revelarElementoCifra(el) {
 
 function definirModoAcordesCifra(modo) {
   CIFRA_CHORD_MODE = modo;
-  document.querySelectorAll('#cifraMemBar [data-chord-mode]').forEach(function(b) {
+  document.querySelectorAll('#treinoMusicaOverlay [data-chord-mode]').forEach(function(b) {
     b.classList.toggle('btn-primary', b.getAttribute('data-chord-mode') === modo);
   });
-  renderizarConteudoCifraModal();
+  renderizarConteudoTreino();
 }
 
 function definirModoLetraCifra(modo) {
   CIFRA_LYRIC_MODE = modo;
-  document.querySelectorAll('#cifraMemBar [data-lyric-mode]').forEach(function(b) {
+  document.querySelectorAll('#treinoMusicaOverlay [data-lyric-mode]').forEach(function(b) {
     b.classList.toggle('btn-primary', b.getAttribute('data-lyric-mode') === modo);
   });
-  renderizarConteudoCifraModal();
+  renderizarConteudoTreino();
 }
 
 function alternarFuncaoHarmonicaCifra() {
   CIFRA_FUNC_MODE = (CIFRA_FUNC_MODE + 1) % 3;
-  const btn = document.getElementById('btnCifraFuncao');
+  const btn = document.getElementById('btnTreinoFuncao');
   if (btn) {
     btn.textContent = CIFRA_FUNC_MODE === 0 ? 'I-IV-V: Off' : (CIFRA_FUNC_MODE === 1 ? 'I-IV-V: Junto' : 'I-IV-V: Só Graus');
     btn.classList.toggle('btn-primary', CIFRA_FUNC_MODE > 0);
   }
-  renderizarConteudoCifraModal();
-}
-
-function alternarPainelProtocoloCifra(forcar) {
-  const panel = document.getElementById('cifraProtocolPanel');
-  const btn = document.getElementById('btnCifraProtocolo');
-  const sheet = document.querySelector('#cifraModal .cifra-sheet');
-  if (!panel) return;
-  const abrir = forcar !== undefined ? forcar : (panel.style.display === 'none');
-  panel.style.display = abrir ? 'block' : 'none';
-  if (sheet) sheet.classList.toggle('with-protocol', abrir);
-  if (btn) btn.classList.toggle('btn-primary', abrir);
-  if (abrir) atualizarUIPainelProtocolo();
+  renderizarConteudoTreino();
 }
 
 function obterMissaoTutor(prog) {
@@ -6831,12 +7144,12 @@ function obterMissaoTutor(prog) {
 }
 
 function aplicarMissaoHojeCifra() {
-  if (!CIFRA_MODAL_ID) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  if (!TREINO_MUSICA_ID) return;
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   const missao = obterMissaoTutor(prog);
   if (missao.acao === 'mapear') {
     CIFRA_FUNC_MODE = 1;
-    const btnF = document.getElementById('btnCifraFuncao');
+    const btnF = document.getElementById('btnTreinoFuncao');
     if (btnF) { btnF.textContent = 'I-IV-V: Junto'; btnF.classList.add('btn-primary'); }
     definirModoAcordesCifra('all');
     definirModoLetraCifra('all');
@@ -6854,16 +7167,26 @@ function aplicarMissaoHojeCifra() {
 }
 
 function atualizarUIPainelProtocolo() {
-  if (!CIFRA_MODAL_ID) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  if (!TREINO_MUSICA_ID) return;
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   const badge = calcularNivelMemorizacao(prog);
   const saude = calcularSaudeMemoria(prog);
   const missao = obterMissaoTutor(prog);
 
-  const mb = document.getElementById('cifraMasteryBadge');
+  const mb = document.getElementById('treinoMasteryBadge');
   if (mb) {
     mb.textContent = badge.rotulo;
     mb.style.display = 'inline-flex';
+  }
+  const sbTop = document.getElementById('treinoSaudeBadge');
+  if (sbTop) {
+    if (saude.curto) {
+      sbTop.textContent = saude.curto;
+      sbTop.className = 'pill ' + saude.classe;
+      sbTop.style.display = 'inline-flex';
+    } else {
+      sbTop.style.display = 'none';
+    }
   }
   const tutorTxt = document.getElementById('protoTutorTexto');
   const tutorBtn = document.getElementById('btnAplicarMissaoTutor');
@@ -6898,8 +7221,8 @@ function atualizarUIPainelProtocolo() {
 }
 
 function salvarProgressoProtocolo() {
-  if (!CIFRA_MODAL_ID) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  if (!TREINO_MUSICA_ID) return;
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   prog.step1 = Boolean(document.getElementById('protoStep1') && document.getElementById('protoStep1').checked);
   prog.step2 = Boolean(document.getElementById('protoStep2') && document.getElementById('protoStep2').checked);
   prog.step3 = Boolean(document.getElementById('protoStep3') && document.getElementById('protoStep3').checked);
@@ -6907,40 +7230,42 @@ function salvarProgressoProtocolo() {
     prog.ultimaVez = hojeIsoLocal();
     prog.intervaloDias = Math.max(1, prog.intervaloDias || 1);
   }
-  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  salvarProgressoMemorizacaoObj(TREINO_MUSICA_ID, prog);
   atualizarUIPainelProtocolo();
+  renderizarHomeStudio();
 }
 
 function incrementarCosturaProtocolo() {
-  if (!CIFRA_MODAL_ID) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  if (!TREINO_MUSICA_ID) return;
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   prog.costuras = Math.min(5, (prog.costuras || 0) + 1);
   prog.ultimaVez = hojeIsoLocal();
   if (!prog.intervaloDias) prog.intervaloDias = 2;
-  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  salvarProgressoMemorizacaoObj(TREINO_MUSICA_ID, prog);
   atualizarUIPainelProtocolo();
+  renderizarHomeStudio();
   if (prog.costuras === 5) mostrarToast('Costura concluída 5/5! Emenda dominada.', 'success');
 }
 
 function zerarCosturaProtocolo() {
-  if (!CIFRA_MODAL_ID) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  if (!TREINO_MUSICA_ID) return;
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   prog.costuras = 0;
-  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  salvarProgressoMemorizacaoObj(TREINO_MUSICA_ID, prog);
   atualizarUIPainelProtocolo();
 }
 
 function alternarTelaFechadaCifra(forcar) {
   CIFRA_TELA_FECHADA = forcar !== undefined ? forcar : !CIFRA_TELA_FECHADA;
   clearTimeout(CIFRA_PEEK_TIMER);
-  const curtain = document.getElementById('cifraBlackoutCurtain');
+  const curtain = document.getElementById('treinoBlackoutCurtain');
   if (curtain) curtain.style.display = CIFRA_TELA_FECHADA ? 'flex' : 'none';
-  if (CIFRA_TELA_FECHADA) pararAutoScrollCifra();
+  if (CIFRA_TELA_FECHADA) pararAutoScrollTreino();
   atualizarUIPainelProtocolo();
 }
 
 function espiarTelaFechada(ms) {
-  const curtain = document.getElementById('cifraBlackoutCurtain');
+  const curtain = document.getElementById('treinoBlackoutCurtain');
   if (!curtain) return;
   CIFRA_ESPIADAS_SESSAO++;
   atualizarUIPainelProtocolo();
@@ -6952,8 +7277,8 @@ function espiarTelaFechada(ms) {
 }
 
 function registrarPassadaMemorizacao(limpa) {
-  if (!CIFRA_MODAL_ID) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  if (!TREINO_MUSICA_ID) return;
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   const ehLimpa = limpa !== false;
   const escada = [1, 3, 7, 14, 30, 60];
   prog.ultimaVez = hojeIsoLocal();
@@ -6963,42 +7288,98 @@ function registrarPassadaMemorizacao(limpa) {
     const atual = Number(prog.intervaloDias) || 0;
     const proximo = escada.find(function(d) { return d > atual; }) || 60;
     prog.intervaloDias = proximo;
-    salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+    salvarProgressoMemorizacaoObj(TREINO_MUSICA_ID, prog);
     alternarTelaFechadaCifra(false);
     atualizarUIPainelProtocolo();
     renderizarRepertorio();
+    renderizarHomeStudio();
     mostrarToast('Passada limpa registrada! Próxima revisão em ' + proximo + ' dias.', 'success');
   } else {
     prog.intervaloDias = 2;
-    salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+    salvarProgressoMemorizacaoObj(TREINO_MUSICA_ID, prog);
     alternarTelaFechadaCifra(false);
     atualizarUIPainelProtocolo();
     renderizarRepertorio();
+    renderizarHomeStudio();
     mostrarToast('Revisão agendada para daqui a 2 dias — foque nas costuras!', 'warn');
   }
 }
 
+async function zerarProgressoMusicaTreino() {
+  if (!TREINO_MUSICA_ID) return;
+  const ok = await confirmarAcao(
+    'Isso vai zerar completamente o nível de domínio, passadas limpas, costuras, etapas e agenda de revisão desta música. Você poderá reverter logo em seguida se fizer por engano.',
+    'Zerar registros da música',
+    'Zerar tudo'
+  );
+  if (!ok) return;
+
+  const progAtual = lerProgressoMemorizacao(TREINO_MUSICA_ID);
+  TREINO_UNDO_SNAPSHOT = {
+    idMusica: TREINO_MUSICA_ID,
+    prog: Object.assign({}, progAtual)
+  };
+
+  const zerado = {
+    step1: false,
+    step2: false,
+    step3: false,
+    costuras: 0,
+    passadasLimpas: 0,
+    ultimaVez: '',
+    intervaloDias: 0
+  };
+  CIFRA_ESPIADAS_SESSAO = 0;
+  salvarProgressoMemorizacaoObj(TREINO_MUSICA_ID, zerado);
+  alternarTelaFechadaCifra(false);
+  atualizarUIPainelProtocolo();
+  renderizarRepertorio();
+  renderizarHomeStudio();
+
+  const banner = document.getElementById('treinoUndoBanner');
+  if (banner) banner.style.display = 'flex';
+  clearTimeout(TREINO_UNDO_TIMER);
+  TREINO_UNDO_TIMER = setTimeout(function() {
+    if (banner) banner.style.display = 'none';
+    TREINO_UNDO_SNAPSHOT = null;
+  }, 15000);
+}
+
+function reverterZerarMusicaTreino() {
+  if (!TREINO_UNDO_SNAPSHOT) return;
+  clearTimeout(TREINO_UNDO_TIMER);
+  salvarProgressoMemorizacaoObj(TREINO_UNDO_SNAPSHOT.idMusica, TREINO_UNDO_SNAPSHOT.prog);
+  TREINO_UNDO_SNAPSHOT = null;
+  const banner = document.getElementById('treinoUndoBanner');
+  if (banner) banner.style.display = 'none';
+  atualizarUIPainelProtocolo();
+  renderizarRepertorio();
+  renderizarHomeStudio();
+  mostrarToast('Registros de treino restaurados!', 'success');
+}
+
 function registrarTreinoMemorizacaoDiario() {
-  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === CIFRA_MODAL_ID; });
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === TREINO_MUSICA_ID; });
   if (!m) return;
-  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  const prog = lerProgressoMemorizacao(TREINO_MUSICA_ID);
   const badge = calcularNivelMemorizacao(prog);
   const payload = {
     idSessao: '',
     data: (APP_STATE && APP_STATE.dataIso) ? APP_STATE.dataIso : new Date().toISOString().slice(0, 10),
     instrumento: 'Violão',
     minutos: 15,
-    tipoRegistro: 'Memorização de Repertório',
-    sensacao: CIFRA_ESPIADAS_SESSAO <= 2 ? 'Leve' : 'Desafiador',
+    tipoRegistro: 'Repertório',
+    sensacao: CIFRA_ESPIADAS_SESSAO <= 2 ? 'Fluindo' : 'Oscilando',
     idAulaRef: '',
     musicaOuApp: m['Título'] + (m['Artista'] ? ' — ' + m['Artista'] : ''),
     bpm: m['BPM Atual'] || m['BPM'] || '',
-    anotacoes: 'Protocolo de Memorização (' + badge.rotulo + '): ' + CIFRA_ESPIADAS_SESSAO + ' espiadas, costuras ' + (prog.costuras || 0) + '/5, passadas limpas: ' + (prog.passadasLimpas || 0) + '.'
+    anotacoes: 'Treino de Memorização (' + badge.rotulo + '): ' + CIFRA_ESPIADAS_SESSAO + ' espiadas, costuras ' + (prog.costuras || 0) + '/5, passadas limpas: ' + (prog.passadasLimpas || 0) + '.'
   };
   chamarApi('salvarPratica', payload)
     .then(function(lista) {
       APP_STATE.diarioCompleto = lista;
       salvarCacheLocal();
+      renderizarHomeStudio();
       renderizarDiarioRecente();
       renderizarDashboardEvolucao();
       mostrarToast('Treino de memorização salvo no Diário!', 'success');
@@ -7006,6 +7387,103 @@ function registrarTreinoMemorizacaoDiario() {
     .catch(function(e) {
       mostrarToast('Erro ao salvar no Diário: ' + e.message, 'error');
     });
+}
+
+function renderizarConteudoTreino() {
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === TREINO_MUSICA_ID; });
+  if (!m) return;
+  const view = document.getElementById('treinoCifraArea');
+  if (!view) return;
+  const raw = m['Cifra Texto'] || '';
+  const tomAtual = obterTomAtualCifra(m, raw, 0);
+
+  if (!raw.trim()) {
+    view.innerHTML = '<div style="white-space:normal;color:var(--text-soft);font-family:inherit;line-height:1.6;max-width:520px;">' +
+      '<p style="margin-bottom:10px;">Esta música ainda não tem cifra colada no PalcoLab.</p>' +
+      '<p style="margin-bottom:12px;">Abra <strong>Ver Cifra</strong> para colar a cifra uma única vez — depois disso, você poderá ocultar acordes/letra, ver funções harmônicas (I-IV-V) e praticar com Tela Fechada.</p>' +
+      '<button type="button" class="btn btn-primary btn-sm" onclick="abrirModalCifra(\'' + esc(TREINO_MUSICA_ID) + '\');alternarEdicaoCifraModal(true);">✎ Colar cifra agora</button>' +
+    '</div>';
+    return;
+  }
+
+  view.innerHTML = destacarAcordesHtml(raw, {
+    chordMode: CIFRA_CHORD_MODE,
+    lyricMode: CIFRA_LYRIC_MODE,
+    funcMode: CIFRA_FUNC_MODE,
+    tomBase: tomAtual
+  });
+}
+
+function pararAutoScrollTreino() {
+  if (TREINO_AUTOSCROLL_ID) {
+    clearInterval(TREINO_AUTOSCROLL_ID);
+    TREINO_AUTOSCROLL_ID = null;
+  }
+  const btn = document.getElementById('btnTreinoAutoScroll');
+  if (btn) btn.textContent = '▶ Rolagem';
+}
+
+function alternarAutoScrollTreino() {
+  if (TREINO_AUTOSCROLL_ID) {
+    pararAutoScrollTreino();
+    return;
+  }
+  const view = document.getElementById('treinoCifraArea');
+  const btn = document.getElementById('btnTreinoAutoScroll');
+  if (btn) btn.textContent = '⏸ Pausar';
+  TREINO_AUTOSCROLL_ID = setInterval(function() {
+    if (!view) return;
+    view.scrollTop += 1;
+    if (view.scrollTop + view.clientHeight >= view.scrollHeight - 2) {
+      pararAutoScrollTreino();
+    }
+  }, 55);
+}
+
+function abrirTelaTreinoMusica(idMusica, iniciarTelaFechada) {
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === idMusica; });
+  if (!m) return;
+  TREINO_MUSICA_ID = idMusica;
+  CIFRA_ESPIADAS_SESSAO = 0;
+  CIFRA_TELA_FECHADA = Boolean(iniciarTelaFechada);
+  clearTimeout(CIFRA_PEEK_TIMER);
+  clearTimeout(TREINO_UNDO_TIMER);
+  TREINO_UNDO_SNAPSHOT = null;
+  pararAutoScrollTreino();
+
+  const banner = document.getElementById('treinoUndoBanner');
+  if (banner) banner.style.display = 'none';
+
+  document.getElementById('treinoModalTitle').textContent = m['Título'] || 'Treino';
+  document.getElementById('treinoModalSub').textContent = [m['Artista'], m['Tom Prática'] || m['Tonalidade'], m['Capo']].filter(Boolean).join(' • ');
+
+  const btnF = document.getElementById('btnTreinoFuncao');
+  if (btnF) {
+    btnF.textContent = CIFRA_FUNC_MODE === 0 ? 'I-IV-V: Off' : (CIFRA_FUNC_MODE === 1 ? 'I-IV-V: Junto' : 'I-IV-V: Só Graus');
+    btnF.classList.toggle('btn-primary', CIFRA_FUNC_MODE > 0);
+  }
+  document.querySelectorAll('#treinoMusicaOverlay [data-chord-mode]').forEach(function(b) {
+    b.classList.toggle('btn-primary', b.getAttribute('data-chord-mode') === CIFRA_CHORD_MODE);
+  });
+  document.querySelectorAll('#treinoMusicaOverlay [data-lyric-mode]').forEach(function(b) {
+    b.classList.toggle('btn-primary', b.getAttribute('data-lyric-mode') === CIFRA_LYRIC_MODE);
+  });
+
+  const curtain = document.getElementById('treinoBlackoutCurtain');
+  if (curtain) curtain.style.display = CIFRA_TELA_FECHADA ? 'flex' : 'none';
+
+  atualizarUIPainelProtocolo();
+  renderizarConteudoTreino();
+  document.getElementById('treinoMusicaOverlay').classList.add('open');
+}
+
+function fecharTelaTreinoMusica() {
+  pararAutoScrollTreino();
+  clearTimeout(CIFRA_PEEK_TIMER);
+  CIFRA_TELA_FECHADA = false;
+  const curtain = document.getElementById('treinoBlackoutCurtain');
+  if (curtain) curtain.style.display = 'none';
+  document.getElementById('treinoMusicaOverlay').classList.remove('open');
 }
 
 function renderizarConteudoCifraModal() {
@@ -7026,16 +7504,16 @@ function renderizarConteudoCifraModal() {
   if (!raw.trim()) {
     view.innerHTML = '<div style="white-space:normal;color:var(--text-soft);font-family:inherit;line-height:1.6;">' +
       '<p style="margin-bottom:10px;">Esta música ainda não tem cifra salva dentro do PalcoLab.</p>' +
-      '<p style="margin-bottom:12px;">Clique em <strong>✎ Editar</strong> acima para colar a cifra (do Cifra Club ou das suas anotações). Depois de colar 1 vez, ela fica salva offline, transpõe automaticamente, mostra funções harmônicas (I-IV-V) e libera os modos de memorização!</p>' +
+      '<p style="margin-bottom:12px;">Clique em <strong>✎ Editar</strong> acima para colar a cifra (do Cifra Club ou das suas anotações). Depois de colar 1 vez, ela fica salva offline para leitura, Modo Ensaio e Tela de Treino!</p>' +
       '<button type="button" class="btn btn-primary btn-sm" onclick="alternarEdicaoCifraModal(true)">✎ Colar cifra agora</button>' +
     '</div>';
     return;
   }
 
   view.innerHTML = destacarAcordesHtml(transposta, {
-    chordMode: CIFRA_CHORD_MODE,
-    lyricMode: CIFRA_LYRIC_MODE,
-    funcMode: CIFRA_FUNC_MODE,
+    chordMode: 'all',
+    lyricMode: 'all',
+    funcMode: 0,
     tomBase: tomAtual
   });
 }
@@ -7045,24 +7523,17 @@ function abrirModalCifra(idMusica) {
   if (!m) return;
   CIFRA_MODAL_ID = idMusica;
   CIFRA_MODAL_SEMITONS = 0;
-  CIFRA_ESPIADAS_SESSAO = 0;
-  CIFRA_TELA_FECHADA = false;
-  clearTimeout(CIFRA_PEEK_TIMER);
   pararAutoScrollCifra();
-  const curtain = document.getElementById('cifraBlackoutCurtain');
-  if (curtain) curtain.style.display = 'none';
   document.getElementById('cifraModalTitle').textContent = m['Título'] || 'Cifra';
   document.getElementById('cifraModalSub').textContent = [m['Artista'], m['Tom Prática'] || m['Tonalidade'], m['Capo']].filter(Boolean).join(' • ');
   document.getElementById('cifraModalTextarea').value = m['Cifra Texto'] || '';
   alternarEdicaoCifraModal(false);
-  atualizarUIPainelProtocolo();
   renderizarConteudoCifraModal();
   document.getElementById('cifraModal').classList.add('open');
 }
 
 function fecharModalCifra() {
   pararAutoScrollCifra();
-  alternarTelaFechadaCifra(false);
   document.getElementById('cifraModal').classList.remove('open');
 }
 
@@ -7099,16 +7570,11 @@ function alternarAutoScrollCifra() {
 
 function alternarEdicaoCifraModal(forcar) {
   const edit = document.getElementById('cifraEditArea');
-  const bodySplit = document.querySelector('.cifra-body-split');
-  const memBar = document.getElementById('cifraMemBar');
+  const viewWrap = document.querySelector('#cifraModal .cifra-view-wrap');
   const abrir = forcar !== undefined ? forcar : (edit.style.display === 'none');
-  if (abrir) {
-    pararAutoScrollCifra();
-    alternarTelaFechadaCifra(false);
-  }
+  if (abrir) pararAutoScrollCifra();
   edit.style.display = abrir ? 'block' : 'none';
-  if (bodySplit) bodySplit.style.display = abrir ? 'none' : 'flex';
-  if (memBar) memBar.style.display = abrir ? 'none' : 'flex';
+  if (viewWrap) viewWrap.style.display = abrir ? 'none' : 'flex';
 }
 
 function salvarCifraDoModal() {
@@ -7122,6 +7588,7 @@ function salvarCifraDoModal() {
   salvarCacheLocal();
   alternarEdicaoCifraModal(false);
   renderizarConteudoCifraModal();
+  if (TREINO_MUSICA_ID === CIFRA_MODAL_ID) renderizarConteudoTreino();
   renderizarRepertorio();
   if (STAGE_ATIVO) renderizarSlideEnsaio();
 
