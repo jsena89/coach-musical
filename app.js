@@ -6180,7 +6180,8 @@ function renderizarSetlistsSalvos() {
       '</div>' +
       (preview ? '<div style="font-size:12.5px;color:var(--text-soft);">' + esc(preview) + '</div>' : '') +
       '<div class="row-wrap">' +
-        '<button type="button" class="btn btn-primary btn-xs" onclick="iniciarEnsaioSetlist(\'' + esc(s.idSetlist) + '\')">▶ Modo Ensaio</button>' +
+        '<button type="button" class="btn btn-primary btn-xs" onclick="abrirFolhaSetlist(\'' + esc(s.idSetlist) + '\')">📋 Folha de Palco</button>' +
+        '<button type="button" class="btn btn-xs" onclick="iniciarEnsaioSetlist(\'' + esc(s.idSetlist) + '\')">▶ Modo Ensaio</button>' +
         '<button type="button" class="btn btn-xs" onclick="editarSetlistSalvo(\'' + esc(s.idSetlist) + '\')">Editar ordem</button>' +
         '<button type="button" class="btn btn-xs btn-danger" onclick="excluirSetlistSalvo(\'' + esc(s.idSetlist) + '\')">Excluir</button>' +
       '</div>' +
@@ -6188,10 +6189,172 @@ function renderizarSetlistsSalvos() {
   }).join('') + '</div>';
 }
 
-// ==================== CIFRA INTEGRADA NA TELA + TRANSPOSIÇÃO + AUTOSCROLL ====================
+// ==================== FOLHA DE PALCO (SETLIST COMPLETO DE BANDA) ====================
+let FOLHA_SETLIST_ATUAL_ID = null;
+
+function abrirFolhaSetlist(idSetlist) {
+  const s = (APP_STATE.setlists || []).find(function(x) { return x.idSetlist === idSetlist; });
+  if (!s) return;
+  FOLHA_SETLIST_ATUAL_ID = idSetlist;
+  const rep = APP_STATE.repertorio || [];
+  const musicas = (s.musicasIds || []).map(function(id) {
+    return rep.find(function(m) { return m['ID Música'] === id; });
+  }).filter(Boolean);
+
+  document.getElementById('bandSetlistTitle').textContent = s.nome || 'Setlist';
+  document.getElementById('bandSetlistSub').textContent =
+    musicas.length + (musicas.length === 1 ? ' música' : ' músicas') +
+    (s.descricao ? ' • ' + s.descricao : '') +
+    ' • Toque em qualquer música para abrir a cifra';
+
+  const body = document.getElementById('bandSetlistBody');
+  if (!musicas.length) {
+    body.innerHTML = '<p style="color:#a1a1aa;">Nenhuma música neste setlist.</p>';
+  } else {
+    body.innerHTML = musicas.map(function(m, idx) {
+      const tom = m['Tom Prática'] || m['Tonalidade'] || '';
+      const bpm = m['BPM Atual'] || m['BPM'] || '';
+      const capo = m['Capo'] || '';
+      const prog = lerProgressoMemorizacao(m['ID Música']);
+      const badge = calcularNivelMemorizacao(prog);
+      const temCifra = Boolean(m['Cifra Texto'] && m['Cifra Texto'].trim());
+      return '<button type="button" class="band-setlist-row" onclick="abrirModalCifra(\'' + esc(m['ID Música']) + '\')">' +
+        '<span class="band-setlist-num">' + String(idx + 1).padStart(2, '0') + '</span>' +
+        '<div class="band-setlist-main">' +
+          '<div class="band-setlist-song">' + esc(m['Título']) + '</div>' +
+          '<div class="band-setlist-artist">' + esc(m['Artista'] || 'Artista não informado') + (capo ? ' • ' + esc(capo) : '') + '</div>' +
+        '</div>' +
+        '<div class="band-setlist-meta">' +
+          (tom ? '<span class="pill pill-accent">' + esc(tom) + '</span>' : '') +
+          (bpm ? '<span class="pill">' + esc(bpm) + ' BPM</span>' : '') +
+          (badge.nivel >= 3 ? '<span class="pill" style="background:rgba(34,197,94,0.18);color:#4ade80;">' + esc(badge.rotulo) + '</span>' : '') +
+          '<span class="pill" style="opacity:' + (temCifra ? '1' : '0.55') + ';">' + (temCifra ? '📄 Cifra' : '+ Cifra') + '</span>' +
+        '</div>' +
+      '</button>';
+    }).join('');
+  }
+
+  document.getElementById('bandSetlistOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function fecharFolhaSetlist() {
+  document.getElementById('bandSetlistOverlay').classList.remove('open');
+  if (!STAGE_ATIVO) document.body.style.overflow = '';
+}
+
+function irParaModoEnsaioDaFolha() {
+  const id = FOLHA_SETLIST_ATUAL_ID;
+  fecharFolhaSetlist();
+  if (id) iniciarEnsaioSetlist(id);
+}
+
+// ==================== CIFRA INTEGRADA + MEMORIZAÇÃO + FUNÇÕES HARMÔNICAS + PROTOCOLO ====================
+const MEM_PROGRESS_KEY = 'PALCOLAB_MEMORIZACAO_V1';
 let CIFRA_MODAL_ID = null;
 let CIFRA_MODAL_SEMITONS = 0;
 let CIFRA_AUTOSCROLL_ID = null;
+let CIFRA_CHORD_MODE = 'all';   // 'all' | 'half' | 'none'
+let CIFRA_LYRIC_MODE = 'all';   // 'all' | 'start' | 'none'
+let CIFRA_FUNC_MODE = 0;        // 0: Off | 1: Acorde (Grau) | 2: Só Grau
+let CIFRA_TELA_FECHADA = false;
+let CIFRA_PEEK_TIMER = null;
+let CIFRA_ESPIADAS_SESSAO = 0;
+
+function lerMapaMemorizacao() {
+  try { return JSON.parse(localStorage.getItem(MEM_PROGRESS_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+
+function lerProgressoMemorizacao(idMusica) {
+  const mapa = lerMapaMemorizacao();
+  return mapa[idMusica] || { step1: false, step2: false, step3: false, costuras: 0, passadasLimpas: 0 };
+}
+
+function salvarProgressoMemorizacaoObj(idMusica, obj) {
+  try {
+    const mapa = lerMapaMemorizacao();
+    mapa[idMusica] = obj;
+    localStorage.setItem(MEM_PROGRESS_KEY, JSON.stringify(mapa));
+  } catch (e) {}
+}
+
+function calcularNivelMemorizacao(prog) {
+  const p = prog || {};
+  const steps = (p.step1 ? 1 : 0) + (p.step2 ? 1 : 0) + (p.step3 ? 1 : 0);
+  if ((p.passadasLimpas || 0) >= 2 && steps === 3 && (p.costuras || 0) >= 5) {
+    return { nivel: 3, rotulo: '🏆 De Memória' };
+  }
+  if ((p.passadasLimpas || 0) >= 1 || (steps >= 2 && (p.costuras || 0) >= 3)) {
+    return { nivel: 2, rotulo: '🎯 Quase lá' };
+  }
+  if (steps >= 1 || (p.costuras || 0) >= 1) {
+    return { nivel: 1, rotulo: '🧩 Montando' };
+  }
+  return { nivel: 0, rotulo: '📖 Lendo' };
+}
+
+const CHORD_TOKEN_RE = /^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?$/;
+const CHORD_INLINE_RE = /(^|[\s|(\[])([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?)(?=$|[\s|)\],])/g;
+
+function ehLinhaDeAcordes(linha) {
+  const tokens = String(linha || '').trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return false;
+  let acordesCount = 0;
+  tokens.forEach(function(tk) {
+    const limpo = tk.replace(/^[(\[|]+|[)\]|,]+$/g, '');
+    if (limpo && CHORD_TOKEN_RE.test(limpo)) acordesCount++;
+  });
+  return (acordesCount / tokens.length) >= 0.5;
+}
+
+function ehCabecalhoSecaoCifra(linha) {
+  const t = String(linha || '').trim();
+  if (!t) return false;
+  if (/^\[.+\]$/.test(t)) return true;
+  return /^(intro|verso|estrofe|refr[aã]o|ponte|solo|final|outro|pr[eé]-refr[aã]o|interl[uú]dio|parte\s+\d)/i.test(t) && t.length <= 36;
+}
+
+function calcularFuncaoHarmonica(acorde, tomBase) {
+  if (!tomBase) return '';
+  const tomParsed = parseTonalidade(tomBase);
+  if (!tomParsed) return '';
+  const m = String(acorde || '').trim().match(/^([A-G][#b]?)(.*)$/);
+  if (!m) return '';
+  const mapaFlat = { 'Db': 'C#', 'Eb': 'D#', 'Gb': 'F#', 'Ab': 'G#', 'Bb': 'A#' };
+  const raizNorm = mapaFlat[m[1]] || m[1];
+  const idxAc = NOTAS_CROMATICAS.indexOf(raizNorm);
+  if (idxAc === -1) return '';
+  const dist = (idxAc - tomParsed.idx + 12) % 12;
+  const sufixo = m[2] || '';
+  const ehMenor = /^m(?!aj)/i.test(sufixo) && !/^M/.test(sufixo);
+  const ehDim = /dim|°|m7\(b5\)/i.test(sufixo);
+
+  const grausMaior = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
+  const grausMenor = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
+  let rom = (tomParsed.minor ? grausMenor : grausMaior)[dist] || '';
+  if (!rom) return '';
+  if (ehDim) return rom.toLowerCase() + '°';
+  if (ehMenor) return rom.toLowerCase();
+  return rom;
+}
+
+function obterTomAtualCifra(m, textoTransposto) {
+  const tomOrig = (m && (m['Tom Prática'] || m['Tonalidade'])) || '';
+  if (tomOrig) {
+    const p = parseTonalidade(tomOrig);
+    if (p) return formatarTonalidade(p.idx + CIFRA_MODAL_SEMITONS, p.minor);
+  }
+  // Infere pelo primeiro acorde da cifra se o tom não estiver preenchido
+  const linhas = String(textoTransposto || '').split('\n');
+  for (let i = 0; i < linhas.length; i++) {
+    if (ehLinhaDeAcordes(linhas[i])) {
+      const tk = linhas[i].trim().split(/\s+/)[0].replace(/^[(\[|]+|[)\]|,]+$/g, '');
+      const m1 = tk.match(/^([A-G][#b]?)(m?)/);
+      if (m1) return m1[1] + (m1[2] || '');
+    }
+  }
+  return '';
+}
 
 function transporAcordeToken(acorde, semitons) {
   if (!semitons) return acorde;
@@ -6210,40 +6373,231 @@ function transporAcordeToken(acorde, semitons) {
 
 function transporTextoCifra(texto, semitons) {
   if (!texto || !semitons) return texto || '';
-  const chordRe = /(^|[\s|(\[])([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?)(?=$|[\s|)\],])/g;
   return String(texto).split('\n').map(function(linha) {
-    const tokens = linha.trim().split(/\s+/).filter(Boolean);
-    if (!tokens.length) return linha;
-    let acordesCount = 0;
-    tokens.forEach(function(tk) {
-      if (/^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\([#b0-9,+]+\))?(?:\/[A-G](?:#|b)?)?$/.test(tk)) {
-        acordesCount++;
-      }
-    });
-    if (acordesCount / tokens.length < 0.5) return linha;
-    return linha.replace(chordRe, function(_m, pre, ac) {
+    if (!ehLinhaDeAcordes(linha)) return linha;
+    return linha.replace(CHORD_INLINE_RE, function(_m, pre, ac) {
       return pre + transporAcordeToken(ac, semitons);
     });
   }).join('\n');
 }
 
-function destacarAcordesHtml(texto) {
-  const escaped = esc(texto || '');
-  const chordRe = /(^|[\s|(\[])([A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\/[A-G](?:#|b)?)?)(?=$|[\s|)\],])/g;
-  return escaped.split('\n').map(function(linha) {
-    const tokens = linha.trim().split(/\s+/).filter(Boolean);
-    if (!tokens.length) return linha;
-    let acordesCount = 0;
-    tokens.forEach(function(tk) {
-      if (/^[A-G](?:#|b)?(?:m|maj|min|dim|aug|sus|add|M)?[0-9]*(?:\/[A-G](?:#|b)?)?$/.test(tk)) {
-        acordesCount++;
+function destacarAcordesHtml(texto, opcoes) {
+  const opts = opcoes || {};
+  const chordMode = opts.chordMode || 'all';
+  const lyricMode = opts.lyricMode || 'all';
+  const funcMode = opts.funcMode || 0;
+  const tomBase = opts.tomBase || '';
+  let chordCounter = 0;
+
+  const linhasOut = [];
+  String(texto || '').split('\n').forEach(function(linha) {
+    const ehAcorde = ehLinhaDeAcordes(linha);
+    const ehSecao = ehCabecalhoSecaoCifra(linha);
+    const vazia = linha.trim() === '';
+
+    if (ehAcorde) {
+      if (chordMode === 'none') return;
+      const escapedLine = esc(linha);
+      const htmlLinha = escapedLine.replace(CHORD_INLINE_RE, function(_m, pre, ac) {
+        chordCounter++;
+        const grau = funcMode > 0 ? calcularFuncaoHarmonica(ac, tomBase) : '';
+        const rotuloVisivel = (funcMode === 2 && grau)
+          ? grau
+          : (ac + (funcMode === 1 && grau ? '<span class="cifra-func">(' + esc(grau) + ')</span>' : ''));
+        if (chordMode === 'half' && (chordCounter % 2 === 0)) {
+          const textoRevelado = (funcMode === 2 && grau) ? grau : (ac + (grau ? ' (' + grau + ')' : ''));
+          return pre + '<span class="cifra-chord-hidden" data-reveal="' + esc(textoRevelado) + '" onclick="revelarElementoCifra(this)" title="Toque para espiar">?</span>';
+        }
+        return pre + '<span class="cifra-chord">' + rotuloVisivel + '</span>';
+      });
+      linhasOut.push(htmlLinha);
+      return;
+    }
+
+    if (vazia || ehSecao) {
+      linhasOut.push(ehSecao ? '<strong style="color:var(--accent-text);">' + esc(linha) + '</strong>' : '');
+      return;
+    }
+
+    // Linha de letra
+    if (lyricMode === 'none') return;
+    if (lyricMode === 'start') {
+      const leading = (linha.match(/^\s*/) || [''])[0];
+      const palavras = linha.trim().split(/\s+/);
+      if (palavras.length <= 3) {
+        linhasOut.push(esc(linha));
+      } else {
+        const inicio = palavras.slice(0, 3).join(' ');
+        const resto = palavras.slice(3).join(' ');
+        linhasOut.push(esc(leading + inicio + ' ') + '<span class="cifra-lyric-hidden" onclick="revelarElementoCifra(this)" title="Toque para revelar">' + esc(resto) + '</span>');
       }
+      return;
+    }
+
+    linhasOut.push(esc(linha));
+  });
+
+  return linhasOut.join('\n');
+}
+
+function revelarElementoCifra(el) {
+  if (!el || el.classList.contains('revealed')) return;
+  el.classList.add('revealed');
+  if (el.hasAttribute('data-reveal')) {
+    el.textContent = el.getAttribute('data-reveal');
+  }
+  CIFRA_ESPIADAS_SESSAO++;
+  atualizarUIPainelProtocolo();
+}
+
+function definirModoAcordesCifra(modo) {
+  CIFRA_CHORD_MODE = modo;
+  document.querySelectorAll('#cifraMemBar [data-chord-mode]').forEach(function(b) {
+    b.classList.toggle('btn-primary', b.getAttribute('data-chord-mode') === modo);
+  });
+  renderizarConteudoCifraModal();
+}
+
+function definirModoLetraCifra(modo) {
+  CIFRA_LYRIC_MODE = modo;
+  document.querySelectorAll('#cifraMemBar [data-lyric-mode]').forEach(function(b) {
+    b.classList.toggle('btn-primary', b.getAttribute('data-lyric-mode') === modo);
+  });
+  renderizarConteudoCifraModal();
+}
+
+function alternarFuncaoHarmonicaCifra() {
+  CIFRA_FUNC_MODE = (CIFRA_FUNC_MODE + 1) % 3;
+  const btn = document.getElementById('btnCifraFuncao');
+  if (btn) {
+    btn.textContent = CIFRA_FUNC_MODE === 0 ? 'I-IV-V: Off' : (CIFRA_FUNC_MODE === 1 ? 'I-IV-V: Junto' : 'I-IV-V: Só Graus');
+    btn.classList.toggle('btn-primary', CIFRA_FUNC_MODE > 0);
+  }
+  renderizarConteudoCifraModal();
+}
+
+function alternarPainelProtocoloCifra(forcar) {
+  const panel = document.getElementById('cifraProtocolPanel');
+  const btn = document.getElementById('btnCifraProtocolo');
+  if (!panel) return;
+  const abrir = forcar !== undefined ? forcar : (panel.style.display === 'none');
+  panel.style.display = abrir ? 'block' : 'none';
+  if (btn) btn.classList.toggle('btn-primary', abrir);
+  if (abrir) atualizarUIPainelProtocolo();
+}
+
+function atualizarUIPainelProtocolo() {
+  if (!CIFRA_MODAL_ID) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  const badge = calcularNivelMemorizacao(prog);
+  const mb = document.getElementById('cifraMasteryBadge');
+  if (mb) {
+    mb.textContent = badge.rotulo;
+    mb.style.display = 'inline-flex';
+  }
+  const s1 = document.getElementById('protoStep1');
+  const s2 = document.getElementById('protoStep2');
+  const s3 = document.getElementById('protoStep3');
+  if (s1) s1.checked = Boolean(prog.step1);
+  if (s2) s2.checked = Boolean(prog.step2);
+  if (s3) s3.checked = Boolean(prog.step3);
+
+  const cBadge = document.getElementById('protoCosturaBadge');
+  if (cBadge) cBadge.textContent = (prog.costuras || 0) + ' / 5';
+
+  const eBadge = document.getElementById('protoEspiadasBadge');
+  if (eBadge) eBadge.textContent = CIFRA_ESPIADAS_SESSAO + (CIFRA_ESPIADAS_SESSAO === 1 ? ' espiada' : ' espiadas');
+
+  const btnTela = document.getElementById('btnTelaFechada');
+  if (btnTela) btnTela.textContent = CIFRA_TELA_FECHADA ? '👁️ Abrir Tela' : '🙈 Fechar Tela';
+}
+
+function salvarProgressoProtocolo() {
+  if (!CIFRA_MODAL_ID) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  prog.step1 = Boolean(document.getElementById('protoStep1') && document.getElementById('protoStep1').checked);
+  prog.step2 = Boolean(document.getElementById('protoStep2') && document.getElementById('protoStep2').checked);
+  prog.step3 = Boolean(document.getElementById('protoStep3') && document.getElementById('protoStep3').checked);
+  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  atualizarUIPainelProtocolo();
+}
+
+function incrementarCosturaProtocolo() {
+  if (!CIFRA_MODAL_ID) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  prog.costuras = Math.min(5, (prog.costuras || 0) + 1);
+  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  atualizarUIPainelProtocolo();
+  if (prog.costuras === 5) mostrarToast('Costura concluída 5/5! Emenda dominada.', 'success');
+}
+
+function zerarCosturaProtocolo() {
+  if (!CIFRA_MODAL_ID) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  prog.costuras = 0;
+  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  atualizarUIPainelProtocolo();
+}
+
+function alternarTelaFechadaCifra(forcar) {
+  CIFRA_TELA_FECHADA = forcar !== undefined ? forcar : !CIFRA_TELA_FECHADA;
+  clearTimeout(CIFRA_PEEK_TIMER);
+  const curtain = document.getElementById('cifraBlackoutCurtain');
+  if (curtain) curtain.style.display = CIFRA_TELA_FECHADA ? 'flex' : 'none';
+  if (CIFRA_TELA_FECHADA) pararAutoScrollCifra();
+  atualizarUIPainelProtocolo();
+}
+
+function espiarTelaFechada(ms) {
+  const curtain = document.getElementById('cifraBlackoutCurtain');
+  if (!curtain) return;
+  CIFRA_ESPIADAS_SESSAO++;
+  atualizarUIPainelProtocolo();
+  curtain.style.display = 'none';
+  clearTimeout(CIFRA_PEEK_TIMER);
+  CIFRA_PEEK_TIMER = setTimeout(function() {
+    if (CIFRA_TELA_FECHADA) curtain.style.display = 'flex';
+  }, ms || 3500);
+}
+
+function registrarPassadaMemorizacao() {
+  if (!CIFRA_MODAL_ID) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  prog.passadasLimpas = (prog.passadasLimpas || 0) + 1;
+  salvarProgressoMemorizacaoObj(CIFRA_MODAL_ID, prog);
+  alternarTelaFechadaCifra(false);
+  atualizarUIPainelProtocolo();
+  mostrarToast('Passada de memória registrada! (' + prog.passadasLimpas + 'x)', 'success');
+}
+
+function registrarTreinoMemorizacaoDiario() {
+  const m = (APP_STATE.repertorio || []).find(function(x) { return x['ID Música'] === CIFRA_MODAL_ID; });
+  if (!m) return;
+  const prog = lerProgressoMemorizacao(CIFRA_MODAL_ID);
+  const badge = calcularNivelMemorizacao(prog);
+  const payload = {
+    idSessao: '',
+    data: (APP_STATE && APP_STATE.dataIso) ? APP_STATE.dataIso : new Date().toISOString().slice(0, 10),
+    instrumento: 'Violão',
+    minutos: 15,
+    tipoRegistro: 'Memorização de Repertório',
+    sensacao: CIFRA_ESPIADAS_SESSAO <= 2 ? 'Leve' : 'Desafiador',
+    idAulaRef: '',
+    musicaOuApp: m['Título'] + (m['Artista'] ? ' — ' + m['Artista'] : ''),
+    bpm: m['BPM Atual'] || m['BPM'] || '',
+    anotacoes: 'Protocolo de Memorização (' + badge.rotulo + '): ' + CIFRA_ESPIADAS_SESSAO + ' espiadas, costuras ' + (prog.costuras || 0) + '/5, passadas limpas: ' + (prog.passadasLimpas || 0) + '.'
+  };
+  chamarApi('salvarPratica', payload)
+    .then(function(lista) {
+      APP_STATE.diarioCompleto = lista;
+      salvarCacheLocal();
+      renderizarDiarioRecente();
+      renderizarDashboardEvolucao();
+      mostrarToast('Treino de memorização salvo no Diário!', 'success');
+    })
+    .catch(function(e) {
+      mostrarToast('Erro ao salvar no Diário: ' + e.message, 'error');
     });
-    if (acordesCount / tokens.length < 0.5) return linha;
-    return linha.replace(chordRe, function(_m, pre, ac) {
-      return pre + '<span class="cifra-chord">' + ac + '</span>';
-    });
-  }).join('\n');
 }
 
 function renderizarConteudoCifraModal() {
@@ -6251,22 +6605,31 @@ function renderizarConteudoCifraModal() {
   if (!m) return;
   const view = document.getElementById('cifraViewArea');
   const pill = document.getElementById('cifraModalSemitons');
+  const raw = m['Cifra Texto'] || '';
+  const transposta = transporTextoCifra(raw, CIFRA_MODAL_SEMITONS);
+  const tomAtual = obterTomAtualCifra(m, transposta);
+
   if (pill) {
     pill.textContent = CIFRA_MODAL_SEMITONS === 0
-      ? 'Tom original'
-      : ((CIFRA_MODAL_SEMITONS > 0 ? '+' : '') + CIFRA_MODAL_SEMITONS + ' st');
+      ? (tomAtual ? 'Tom: ' + tomAtual : 'Tom original')
+      : ((tomAtual ? tomAtual + ' (' : '') + (CIFRA_MODAL_SEMITONS > 0 ? '+' : '') + CIFRA_MODAL_SEMITONS + ' st' + (tomAtual ? ')' : ''));
   }
-  const raw = m['Cifra Texto'] || '';
+
   if (!raw.trim()) {
     view.innerHTML = '<div style="white-space:normal;color:var(--text-soft);font-family:inherit;line-height:1.6;">' +
       '<p style="margin-bottom:10px;">Esta música ainda não tem cifra salva dentro do PalcoLab.</p>' +
-      '<p style="margin-bottom:12px;">Clique em <strong>✎ Editar</strong> acima para colar a cifra (do Cifra Club ou das suas anotações). Depois de colar 1 vez, ela fica salva offline, transpõe automaticamente e abre direto no Modo Ensaio!</p>' +
+      '<p style="margin-bottom:12px;">Clique em <strong>✎ Editar</strong> acima para colar a cifra (do Cifra Club ou das suas anotações). Depois de colar 1 vez, ela fica salva offline, transpõe automaticamente, mostra funções harmônicas (I-IV-V) e libera os modos de memorização!</p>' +
       '<button type="button" class="btn btn-primary btn-sm" onclick="alternarEdicaoCifraModal(true)">✎ Colar cifra agora</button>' +
     '</div>';
     return;
   }
-  const transposta = transporTextoCifra(raw, CIFRA_MODAL_SEMITONS);
-  view.innerHTML = destacarAcordesHtml(transposta);
+
+  view.innerHTML = destacarAcordesHtml(transposta, {
+    chordMode: CIFRA_CHORD_MODE,
+    lyricMode: CIFRA_LYRIC_MODE,
+    funcMode: CIFRA_FUNC_MODE,
+    tomBase: tomAtual
+  });
 }
 
 function abrirModalCifra(idMusica) {
@@ -6274,17 +6637,24 @@ function abrirModalCifra(idMusica) {
   if (!m) return;
   CIFRA_MODAL_ID = idMusica;
   CIFRA_MODAL_SEMITONS = 0;
+  CIFRA_ESPIADAS_SESSAO = 0;
+  CIFRA_TELA_FECHADA = false;
+  clearTimeout(CIFRA_PEEK_TIMER);
   pararAutoScrollCifra();
+  const curtain = document.getElementById('cifraBlackoutCurtain');
+  if (curtain) curtain.style.display = 'none';
   document.getElementById('cifraModalTitle').textContent = m['Título'] || 'Cifra';
   document.getElementById('cifraModalSub').textContent = [m['Artista'], m['Tom Prática'] || m['Tonalidade'], m['Capo']].filter(Boolean).join(' • ');
   document.getElementById('cifraModalTextarea').value = m['Cifra Texto'] || '';
   alternarEdicaoCifraModal(false);
+  atualizarUIPainelProtocolo();
   renderizarConteudoCifraModal();
   document.getElementById('cifraModal').classList.add('open');
 }
 
 function fecharModalCifra() {
   pararAutoScrollCifra();
+  alternarTelaFechadaCifra(false);
   document.getElementById('cifraModal').classList.remove('open');
 }
 
@@ -6321,11 +6691,16 @@ function alternarAutoScrollCifra() {
 
 function alternarEdicaoCifraModal(forcar) {
   const edit = document.getElementById('cifraEditArea');
-  const view = document.getElementById('cifraViewArea');
+  const viewWrap = document.querySelector('.cifra-view-wrap');
+  const memBar = document.getElementById('cifraMemBar');
   const abrir = forcar !== undefined ? forcar : (edit.style.display === 'none');
-  if (abrir) pararAutoScrollCifra();
+  if (abrir) {
+    pararAutoScrollCifra();
+    alternarTelaFechadaCifra(false);
+  }
   edit.style.display = abrir ? 'block' : 'none';
-  view.style.display = abrir ? 'none' : 'block';
+  if (viewWrap) viewWrap.style.display = abrir ? 'none' : 'flex';
+  if (memBar) memBar.style.display = abrir ? 'none' : 'flex';
 }
 
 function salvarCifraDoModal() {
