@@ -1543,23 +1543,41 @@ let LESSON_PLAY_TIMERS = [];
 function limparDestaquesAula(idAula) {
   LESSON_PLAY_TIMERS.forEach(function(t) { clearTimeout(t); });
   LESSON_PLAY_TIMERS = [];
-  const box = idAula ? document.querySelector('.svg-box[data-aula-id="' + idAula + '"]') : document;
-  if (!box) return;
-  box.querySelectorAll('.svg-note-playing').forEach(function(el) {
-    el.classList.remove('svg-note-playing');
+  STUDY_FS_PLAYING = false;
+  const btnFs = document.getElementById('btnStudyFsPlay');
+  if (btnFs) btnFs.textContent = '▶ Tocar';
+  const escopos = [];
+  if (idAula) {
+    document.querySelectorAll('[data-aula-id="' + idAula + '"]').forEach(function(b) { escopos.push(b); });
+  } else {
+    escopos.push(document);
+  }
+  escopos.forEach(function(box) {
+    box.querySelectorAll('.svg-note-playing').forEach(function(el) {
+      el.classList.remove('svg-note-playing');
+    });
   });
 }
 
-function acenderNotasAula(idAula, stepIdx, midiPc, durMs) {
-  const box = document.querySelector('.svg-box[data-aula-id="' + idAula + '"]');
-  if (!box) return;
+function acenderNotasAula(idAula, stepIdx, midiExact, midiPc, durMs) {
+  const escopos = document.querySelectorAll('[data-aula-id="' + idAula + '"]');
+  if (!escopos.length) return;
   const alvos = [];
-  if (stepIdx !== null && stepIdx !== undefined) {
-    box.querySelectorAll('[data-step-idx="' + stepIdx + '"]').forEach(function(el) { alvos.push(el); });
-  }
-  if (midiPc !== null && midiPc !== undefined) {
-    box.querySelectorAll('[data-midi-pc="' + midiPc + '"]').forEach(function(el) { alvos.push(el); });
-  }
+  escopos.forEach(function(box) {
+    if (stepIdx !== null && stepIdx !== undefined) {
+      box.querySelectorAll('[data-step-idx="' + stepIdx + '"]').forEach(function(el) { alvos.push(el); });
+    }
+    let achouExato = false;
+    if (midiExact !== null && midiExact !== undefined) {
+      box.querySelectorAll('[data-midi-exact="' + midiExact + '"]').forEach(function(el) {
+        alvos.push(el);
+        achouExato = true;
+      });
+    }
+    if (!achouExato && midiPc !== null && midiPc !== undefined) {
+      box.querySelectorAll('[data-midi-pc="' + midiPc + '"]').forEach(function(el) { alvos.push(el); });
+    }
+  });
   alvos.forEach(function(el) { el.classList.add('svg-note-playing'); });
   const offTimer = setTimeout(function() {
     alvos.forEach(function(el) { el.classList.remove('svg-note-playing'); });
@@ -1567,20 +1585,111 @@ function acenderNotasAula(idAula, stepIdx, midiPc, durMs) {
   LESSON_PLAY_TIMERS.push(offTimer);
 }
 
-function ouvirDiagramaAula(idAula) {
+function tocarNotaBendSynth(midiFrom, semitons, startTime, duration, volume, instrumento) {
+  try {
+    garantirAudioCtx();
+    const now = startTime || AUDIO_CTX.currentTime;
+    const dur = Math.max(0.25, duration || 0.55);
+    const f1 = 440 * Math.pow(2, (midiFrom - 69) / 12);
+    const f2 = 440 * Math.pow(2, (midiFrom + (semitons || 2) - 69) / 12);
+    const osc = AUDIO_CTX.createOscillator();
+    const gain = AUDIO_CTX.createGain();
+    const filter = AUDIO_CTX.createBiquadFilter();
+    osc.type = 'sawtooth';
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2400, now);
+    osc.frequency.setValueAtTime(f1, now);
+    osc.frequency.linearRampToValueAtTime(f2, now + Math.min(0.22, dur * 0.55));
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(volume || 0.18, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(AUDIO_CTX.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.04);
+  } catch (e) {}
+}
+
+function tocarNotaAbafadaSynth(startTime, volume) {
+  try {
+    garantirAudioCtx();
+    const now = startTime || AUDIO_CTX.currentTime;
+    const buf = AUDIO_CTX.createBuffer(1, Math.floor(AUDIO_CTX.sampleRate * 0.06), AUDIO_CTX.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.25));
+    const src = AUDIO_CTX.createBufferSource();
+    src.buffer = buf;
+    const filter = AUDIO_CTX.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(900, now);
+    const gain = AUDIO_CTX.createGain();
+    gain.gain.setValueAtTime(volume || 0.22, now);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(AUDIO_CTX.destination);
+    src.start(now);
+  } catch (e) {}
+}
+
+function clicarNotaExercicioSvg(el, midiSpec, instrumento, tech, drumType) {
+  garantirAudioCtx();
+  const now = AUDIO_CTX.currentTime + 0.01;
+  if (drumType) {
+    const isAcc = tech === 'accent';
+    const grace = tech === 'flam' ? 1 : (tech === 'drag' ? 2 : 0);
+    tocarPercussaoSynth(drumType, now, isAcc, grace);
+  } else if (tech === 'X') {
+    tocarNotaAbafadaSynth(now, 0.22);
+  } else if (typeof midiSpec === 'string' && midiSpec.indexOf(',') !== -1) {
+    midiSpec.split(',').forEach(function(mStr, i) {
+      const m = Number(mStr);
+      if (m > 0) tocarNotaSynth(m, now + i * 0.025, 0.75, 0.16, instrumento || 'Guitarra');
+    });
+  } else {
+    const m = Number(midiSpec);
+    if (m > 0) {
+      if (tech === 'b½') tocarNotaBendSynth(m, 1, now, 0.6, 0.2, instrumento || 'Guitarra');
+      else if (tech === 'b1') tocarNotaBendSynth(m, 2, now, 0.65, 0.2, instrumento || 'Guitarra');
+      else tocarNotaSynth(m, now, 0.6, (tech === 'H' || tech === 'P') ? 0.16 : 0.22, instrumento || 'Guitarra');
+    }
+  }
+  if (el) {
+    el.classList.add('svg-note-playing');
+    setTimeout(function() { el.classList.remove('svg-note-playing'); }, 280);
+  }
+}
+
+let STUDY_FS_ID = '';
+let STUDY_FS_PLAYING = false;
+let STUDY_FS_LOOP = false;
+let STUDY_FS_BPM = 80;
+const PADRAO_POR_AULA = {};
+
+function pararExercicioAula(idAula) {
+  limparDestaquesAula(idAula || STUDY_FS_ID || '');
+}
+
+function ouvirDiagramaAula(idAula, opts) {
   const aula = (APP_STATE.biblioteca || []).find(function(a) { return a['ID Aula'] === idAula; });
-  if (!aula || !aula['Dados SVG JSON']) return;
-  let cfg = null;
-  try { cfg = JSON.parse(aula['Dados SVG JSON']); } catch (e) { return; }
+  if (!aula) return;
+  const cfg = resolverConfigExercicioAula(aula);
+  if (!cfg) return;
 
   limparDestaquesAula(idAula);
   garantirAudioCtx();
+
+  const opcoes = opts || {};
   const instrumento = aula['Instrumento'] || 'Piano';
   const now = AUDIO_CTX.currentTime + 0.05;
+  const bpmBase = opcoes.bpm || Number(aula['BPM Sugerido']) || 80;
+  const bpm = Math.max(40, Math.min(220, bpmBase));
+  STUDY_FS_PLAYING = true;
+  const btnFs = document.getElementById('btnStudyFsPlay');
+  if (btnFs && STUDY_FS_ID === idAula) btnFs.textContent = '⏹ Parar';
 
-  // Partitura rítmica de Bateria (rudimentos)
-  if (aula['Tipo Visual SVG'] === 'Partitura Bateria' && Array.isArray(cfg.steps)) {
-    const bpm = Math.max(50, Math.min(180, Number(aula['BPM Sugerido']) || 80));
+  // Partitura rítmica de Bateria
+  if (cfg.tipo === 'Partitura Bateria' && Array.isArray(cfg.steps)) {
     const stepSec = (60 / bpm) / 2;
     const accents = Array.isArray(cfg.accents) ? cfg.accents : [];
     cfg.steps.forEach(function(step, idx) {
@@ -1589,49 +1698,67 @@ function ouvirDiagramaAula(idAula) {
       const isAcc = accents.indexOf(idx) !== -1;
       tocarPercussaoSynth('snare', now + idx * stepSec, isAcc, graceCount);
       const tOn = setTimeout(function() {
-        acenderNotasAula(idAula, idx, null, Math.max(140, Math.round(stepSec * 820)));
+        acenderNotasAula(idAula, idx, null, null, Math.max(130, Math.round(stepSec * 820)));
       }, Math.round(idx * stepSec * 1000) + 40);
       LESSON_PLAY_TIMERS.push(tOn);
     });
+    const totalMsBat = Math.round(cfg.steps.length * stepSec * 1000) + 120;
+    LESSON_PLAY_TIMERS.push(setTimeout(function() {
+      if (opcoes.loop && STUDY_FS_LOOP && STUDY_FS_ID === idAula && STUDY_FS_PLAYING) {
+        ouvirDiagramaAula(idAula, opcoes);
+      } else {
+        STUDY_FS_PLAYING = false;
+        if (btnFs) btnFs.textContent = '▶ Tocar';
+      }
+    }, totalMsBat));
     return;
   }
 
-  const rootAtual = TONALIDADE_POR_AULA[idAula] || cfg.defaultRoot || 'C';
-  const rootIdx = NOTAS_CROMATICAS.indexOf(rootAtual);
-  const baseOct = instrumento === 'Baixo' ? 48 : (instrumento === 'Guitarra' || instrumento === 'Violão' ? 52 : 60);
-  const baseMidi = baseOct + (rootIdx >= 0 ? rootIdx : 0);
-  const intervals = cfg.intervals || [0, 4, 7];
+  const rootAtual = TONALIDADE_POR_AULA[idAula] || cfg.defaultRoot || 'A';
+  const padrao = PADRAO_POR_AULA[idAula] || 'asc_desc';
+  const ex = construirExercicioMusical(aula, cfg, rootAtual, padrao);
+  if (!ex || !ex.steps || !ex.steps.length) return;
 
-  const ehAcorde = intervals.length <= 4 && String(aula['Categoria']).toLowerCase().indexOf('escala') === -1;
-  if (ehAcorde) {
-    intervals.forEach(function(iv, i) {
-      const midi = baseMidi + iv;
-      const pc = ((midi % 12) + 12) % 12;
-      tocarNotaSynth(midi, now + i * 0.14, 1.05, 0.18, instrumento);
-      LESSON_PLAY_TIMERS.push(setTimeout(function() {
-        acenderNotasAula(idAula, i, pc, 360);
-      }, Math.round(i * 140) + 40));
-    });
-    LESSON_PLAY_TIMERS.push(setTimeout(function() {
-      const t2 = AUDIO_CTX.currentTime + 0.05;
-      intervals.forEach(function(iv, i) {
-        const midi = baseMidi + iv;
-        const pc = ((midi % 12) + 12) % 12;
-        tocarNotaSynth(midi, t2, 1.0, 0.15, instrumento);
-        acenderNotasAula(idAula, i, pc, 750);
+  const div = ex.subdiv || 2; // colcheias por padrão
+  const stepSec = (60 / bpm) / div;
+  const durNota = Math.max(0.18, stepSec * 1.15);
+
+  ex.steps.forEach(function(st, idx) {
+    const tPlay = now + idx * stepSec;
+    if (st.dead) {
+      tocarNotaAbafadaSynth(tPlay, 0.2);
+    } else if (Array.isArray(st.chord) && st.chord.length) {
+      st.chord.forEach(function(cn, ci) {
+        tocarNotaSynth(cn.midi, tPlay + ci * 0.02, Math.max(0.45, stepSec * 1.6), st.pm ? 0.12 : 0.16, instrumento);
       });
-    }, Math.round(intervals.length * 140) + 320));
-  } else {
-    const seq = intervals.concat([12]);
-    seq.forEach(function(iv, i) {
-      const midi = baseMidi + iv;
-      const pc = ((midi % 12) + 12) % 12;
-      tocarNotaSynth(midi, now + i * 0.28, 0.42, 0.2, instrumento);
-      LESSON_PLAY_TIMERS.push(setTimeout(function() {
-        acenderNotasAula(idAula, i, pc, 240);
-      }, Math.round(i * 280) + 40));
-    });
-  }
+    } else if (st.tech === 'b½') {
+      tocarNotaBendSynth(st.midi, 1, tPlay, Math.max(0.32, stepSec * 1.3), 0.19, instrumento);
+    } else if (st.tech === 'b1') {
+      tocarNotaBendSynth(st.midi, 2, tPlay, Math.max(0.35, stepSec * 1.35), 0.19, instrumento);
+    } else if (st.midi > 0) {
+      const vol = st.pm ? 0.13 : ((st.tech === 'H' || st.tech === 'P') ? 0.16 : 0.2);
+      tocarNotaSynth(st.midi, tPlay, st.pm ? Math.min(0.18, durNota) : durNota, vol, instrumento);
+    }
+
+    const pc = st.midi ? ((st.midi % 12) + 12) % 12 : null;
+    const exactKey = (st.s !== undefined && st.s !== null && st.f !== undefined && st.f !== null)
+      ? (st.s + '-' + st.f)
+      : (st.midi ? String(st.midi) : null);
+
+    LESSON_PLAY_TIMERS.push(setTimeout(function() {
+      acenderNotasAula(idAula, idx, exactKey, pc, Math.max(120, Math.round(stepSec * 850)));
+    }, Math.round(idx * stepSec * 1000) + 40));
+  });
+
+  const totalMs = Math.round(ex.steps.length * stepSec * 1000) + 160;
+  LESSON_PLAY_TIMERS.push(setTimeout(function() {
+    if (opcoes.loop && STUDY_FS_LOOP && STUDY_FS_ID === idAula && STUDY_FS_PLAYING) {
+      ouvirDiagramaAula(idAula, opcoes);
+    } else {
+      STUDY_FS_PLAYING = false;
+      if (btnFs && STUDY_FS_ID === idAula) btnFs.textContent = '▶ Tocar';
+    }
+  }, totalMs));
 }
 
 async function atualizarWakeLock() {
@@ -4472,6 +4599,7 @@ function selecionarNivelEstudo(nivel) {
 function alternarModoGrausSvg() {
   MODO_SVG_GRAUS = !MODO_SVG_GRAUS;
   renderizarEstudos();
+  if (STUDY_FS_ID) renderizarEstudoTelaCheia();
 }
 
 function editarAulaSalva(btn) {
@@ -4624,7 +4752,8 @@ function renderizarEstudos() {
     const id = aula['ID Aula'];
     const concluida = String(aula['Concluído']).toLowerCase() === 'sim';
     const aberta = AULA_ABERTA_ID === id;
-    const temSvg = aula['Tipo Visual SVG'] && aula['Tipo Visual SVG'] !== 'Nenhum' && aula['Dados SVG JSON'];
+    const cfgRes = resolverConfigExercicioAula(aula);
+    const temSvg = Boolean(cfgRes);
     const htmlSvg = (aberta && temSvg) ? montarBlocoSvg(aula) : '';
     const origemTag = aula['Origem'] === 'Gemini' ? ' • IA' : '';
     const bpmSug = aula['BPM Sugerido'] ? ' • ' + aula['BPM Sugerido'] + ' BPM' : '';
@@ -4639,7 +4768,8 @@ function renderizarEstudos() {
       '</div>' +
       '<div class="row-wrap" style="margin-top:12px;">' +
         '<button class="btn btn-xs" data-id="' + esc(id) + '" onclick="alternarAbrirAula(this)">' + (aberta ? 'Fechar' : 'Abrir') + '</button>' +
-        '<button class="btn btn-primary btn-xs" data-bpm="' + esc(aula['BPM Sugerido'] || '80') + '" data-titulo="' + esc(aula['Título']) + '" onclick="treinarAulaAgora(this)">▶ Praticar</button>' +
+        (temSvg ? '<button class="btn btn-primary btn-xs" onclick="abrirEstudoTelaCheia(\'' + esc(id) + '\')">⛶ Exercício Completo</button>' : '') +
+        '<button class="btn btn-xs" data-bpm="' + esc(aula['BPM Sugerido'] || '80') + '" data-titulo="' + esc(aula['Título']) + '" onclick="treinarAulaAgora(this)">Metrônomo</button>' +
         '<button class="btn btn-xs ' + (concluida ? 'btn-ok' : '') + '" data-id="' + esc(id) + '" data-next="' + (!concluida) + '" onclick="marcarConclusaoAula(this)">' + (concluida ? '✓ Concluída' : 'Concluir') + '</button>' +
         '<button class="btn btn-xs" data-id="' + esc(id) + '" onclick="editarAulaSalva(this)">Editar</button>' +
         '<button class="btn btn-xs btn-danger" data-id="' + esc(id) + '" onclick="excluirAulaSalva(this)">Excluir</button>' +
@@ -4679,7 +4809,9 @@ function alterarTonalidadeAula(btn) {
   const idAula = btn.getAttribute('data-id');
   const nota = btn.getAttribute('data-nota');
   TONALIDADE_POR_AULA[idAula] = nota;
+  limparDestaquesAula(idAula);
   renderizarEstudos();
+  if (STUDY_FS_ID === idAula) renderizarEstudoTelaCheia();
 }
 
 const MODO_NOTACAO_POR_AULA = {};
@@ -4687,68 +4819,584 @@ const MODO_NOTACAO_POR_AULA = {};
 function alterarModoNotacaoAula(idAula, modo) {
   MODO_NOTACAO_POR_AULA[idAula] = modo;
   renderizarEstudos();
+  if (STUDY_FS_ID === idAula) renderizarEstudoTelaCheia();
 }
 
-function montarBlocoSvg(aula) {
+function alterarPadraoAula(idAula, padrao) {
+  PADRAO_POR_AULA[idAula] = padrao;
+  limparDestaquesAula(idAula);
+  renderizarEstudos();
+  if (STUDY_FS_ID === idAula) renderizarEstudoTelaCheia();
+}
+
+// ==================== MOTOR COMPLETO DE EXERCÍCIOS (TAB, PARTITURA, DIAGRAMA E TÉCNICAS) ====================
+function resolverConfigExercicioAula(aula) {
+  if (!aula) return null;
   let cfg = null;
-  try { cfg = JSON.parse(aula['Dados SVG JSON']); } catch (e) { return ''; }
+  if (aula['Dados SVG JSON']) {
+    try { cfg = JSON.parse(aula['Dados SVG JSON']); } catch (e) { cfg = null; }
+  }
+  const inst = aula['Instrumento'] || 'Guitarra';
+  const tipoOrig = aula['Tipo Visual SVG'] || 'Nenhum';
+  const titulo = String(aula['Título'] || '').toLowerCase();
+  const cat = String(aula['Categoria'] || '').toLowerCase();
+  const id = String(aula['ID Aula'] || '');
+
+  // Se já tem config válida de Partitura Bateria ou instrumento
+  if (cfg && tipoOrig && tipoOrig !== 'Nenhum') {
+    return Object.assign({}, cfg, { tipo: tipoOrig });
+  }
+
+  // Fallback inteligente para garantir diagramas, TAB e partitura em TODOS os exercícios práticos
+  if (inst === 'Bateria') {
+    if (titulo.indexOf('groove') !== -1 || titulo.indexOf('levada') !== -1 || titulo.indexOf('virada') !== -1 || titulo.indexOf('shuffle') !== -1 || titulo.indexOf('ghost') !== -1 || titulo.indexOf('bumbo') !== -1 || titulo.indexOf('chimbal') !== -1 || titulo.indexOf('single') !== -1 || titulo.indexOf('paradiddle') !== -1) {
+      return {
+        tipo: 'Partitura Bateria',
+        label: aula['Título'],
+        steps: ['R', 'L', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'L', 'R', 'L'],
+        accents: [0, 4, 8, 12]
+      };
+    }
+    return null;
+  }
+
+  if (inst === 'Kalimba' || (inst === 'Voz' && cat.indexOf('escala') === -1 && cat.indexOf('afinação') === -1 && titulo.indexOf('intervalo') === -1)) {
+    return null;
+  }
+
+  if (cat.indexOf('produção') !== -1 || titulo.indexOf('garageband') !== -1 || titulo.indexOf('gravar') !== -1 || titulo.indexOf('capotraste') !== -1) {
+    return null;
+  }
+
+  let tipo = 'Teclado Piano';
+  if (inst === 'Guitarra') tipo = 'Braço Guitarra';
+  else if (inst === 'Violão') tipo = 'Braço Violão';
+  else if (inst === 'Baixo') tipo = 'Braço Baixo';
+  else if (inst === 'Ukulele') tipo = 'Braço Ukulele';
+
+  if (id === 'GUI-B03' || titulo.indexOf('1-2-3-4') !== -1 || titulo.indexOf('cromátic') !== -1 || titulo.indexOf('palhetada alternada') !== -1) {
+    return { tipo: tipo, intervals: [0, 1, 2, 3], defaultRoot: 'F', label: 'Digitação 1-2-3-4 (Cromático)', preset: 'spider1234' };
+  }
+  if (id === 'GUI-B07' || titulo.indexOf('riff') !== -1) {
+    return { tipo: tipo, intervals: [0, 3, 5, 7, 10], defaultRoot: 'E', label: 'Riff Sincopado', preset: 'riff_sincopado' };
+  }
+  if (titulo.indexOf('pentatônica maior') !== -1) {
+    return { tipo: tipo, intervals: [0, 2, 4, 7, 9], defaultRoot: 'G', label: 'Pentatônica Maior' };
+  }
+  if (titulo.indexOf('pentatônica') !== -1) {
+    return { tipo: tipo, intervals: [0, 3, 5, 7, 10], defaultRoot: 'A', label: 'Pentatônica Menor' };
+  }
+  if (titulo.indexOf('blues') !== -1) {
+    return { tipo: tipo, intervals: [0, 3, 5, 6, 7, 10], defaultRoot: 'A', label: 'Escala Blues' };
+  }
+  if (titulo.indexOf('dóric') !== -1) {
+    return { tipo: tipo, intervals: [0, 2, 3, 5, 7, 9, 10], defaultRoot: 'A', label: 'Modo Dórico' };
+  }
+  if (titulo.indexOf('escala maior') !== -1 || titulo.indexOf('polegar') !== -1 || titulo.indexOf('jônio') !== -1) {
+    return { tipo: tipo, intervals: [0, 2, 4, 5, 7, 9, 11], defaultRoot: 'C', label: 'Escala Maior' };
+  }
+  if (titulo.indexOf('maj7') !== -1 || titulo.indexOf('sétima maior') !== -1) {
+    return { tipo: tipo, intervals: [0, 4, 7, 11], defaultRoot: 'C', label: 'Acorde Maj7' };
+  }
+  if (titulo.indexOf('m7') !== -1 || titulo.indexOf('menores') !== -1 || titulo.indexOf('menor') !== -1) {
+    return { tipo: tipo, intervals: [0, 3, 7, 10], defaultRoot: 'A', label: 'Acorde Menor (m7)' };
+  }
+  if (titulo.indexOf('sus') !== -1 || titulo.indexOf('add9') !== -1) {
+    return { tipo: tipo, intervals: [0, 2, 5, 7], defaultRoot: 'D', label: 'Acordes Sus2 / Sus4' };
+  }
+  if (titulo.indexOf('walking') !== -1) {
+    return { tipo: tipo, intervals: [0, 4, 7, 9, 10], defaultRoot: 'C', label: 'Walking Bass (4 tempos)', preset: 'walking_bass' };
+  }
+  if (titulo.indexOf('oitava') !== -1) {
+    return { tipo: tipo, intervals: [0, 12], defaultRoot: 'E', label: 'Oitavas em Colcheias', preset: 'oitavas' };
+  }
+  if (titulo.indexOf('dedilhado') !== -1 || titulo.indexOf('p-i-m-a') !== -1 || titulo.indexOf('travis') !== -1 || titulo.indexOf('fingerstyle') !== -1 || titulo.indexOf('arpejo') !== -1) {
+    return { tipo: tipo, intervals: [0, 4, 7], defaultRoot: 'C', label: aula['Título'], preset: 'arpejo_pima' };
+  }
+  return { tipo: tipo, intervals: [0, 4, 7], defaultRoot: 'C', label: aula['Título'] };
+}
+
+function gerarPadroesEscala(baseSteps, padrao) {
+  if (!baseSteps || baseSteps.length < 4) return baseSteps || [];
+  const asc = baseSteps.slice();
+  const desc = baseSteps.slice().reverse();
+
+  if (padrao === 'tercinas') {
+    const out = [];
+    for (let i = 0; i <= asc.length - 3; i++) {
+      out.push(Object.assign({}, asc[i]), Object.assign({}, asc[i + 1]), Object.assign({}, asc[i + 2]));
+    }
+    for (let i = 0; i <= desc.length - 3; i++) {
+      out.push(Object.assign({}, desc[i]), Object.assign({}, desc[i + 1]), Object.assign({}, desc[i + 2]));
+    }
+    return out;
+  }
+  if (padrao === 'grupos4') {
+    const out = [];
+    for (let i = 0; i <= asc.length - 4; i++) {
+      out.push(Object.assign({}, asc[i]), Object.assign({}, asc[i + 1]), Object.assign({}, asc[i + 2]), Object.assign({}, asc[i + 3]));
+    }
+    for (let i = 0; i <= desc.length - 4; i++) {
+      out.push(Object.assign({}, desc[i]), Object.assign({}, desc[i + 1]), Object.assign({}, desc[i + 2]), Object.assign({}, desc[i + 3]));
+    }
+    return out;
+  }
+  // Subindo e descendo completo (Ex. 1 da folha Penta.webp)
+  return asc.concat(desc);
+}
+
+function gerarBoxBracoEscala(afinacaoMidi, intervals, rootIdx, maxPerString) {
+  const numCordas = afinacaoMidi.length;
+  const lowOpenPc = afinacaoMidi[numCordas - 1] % 12;
+  let baseFret = (rootIdx - lowOpenPc + 12) % 12;
+  if (baseFret > 9) baseFret = Math.max(0, baseFret - 12);
+  const minFret = Math.max(0, baseFret - (intervals.length >= 7 ? 1 : 0));
+  const maxFret = minFret + (intervals.length >= 7 ? 4 : 3);
+  const notasSet = intervals.map(function(iv) { return (rootIdx + iv) % 12; });
+  const limiteCorda = maxPerString || (intervals.length <= 5 ? 2 : 3);
+
+  const asc = [];
+  for (let c = numCordas - 1; c >= 0; c--) {
+    let achadas = 0;
+    for (let f = minFret; f <= maxFret; f++) {
+      const midi = afinacaoMidi[c] + f;
+      const pc = midi % 12;
+      if (notasSet.indexOf(pc) !== -1) {
+        if (asc.length && midi <= asc[asc.length - 1].midi) continue;
+        asc.push({ s: c, f: f, midi: midi, root: pc === rootIdx });
+        achadas++;
+        if (achadas >= limiteCorda) break;
+      }
+    }
+  }
+  return { asc: asc, baseFret: baseFret };
+}
+
+function construirExercicioMusical(aula, cfg, rootAtual, padrao) {
+  const id = String(aula['ID Aula'] || '');
+  const titulo = String(aula['Título'] || '').toLowerCase();
+  const cat = String(aula['Categoria'] || '').toLowerCase();
+  const inst = aula['Instrumento'] || 'Guitarra';
+  const tipo = cfg.tipo || aula['Tipo Visual SVG'] || 'Teclado Piano';
+  const rootIdx = Math.max(0, NOTAS_CROMATICAS.indexOf(rootAtual || cfg.defaultRoot || 'A'));
+  const intervals = Array.isArray(cfg.intervals) ? cfg.intervals : [0, 4, 7];
+
+  let afinacaoMidi = null;
+  let nomesCordas = null;
+  if (tipo === 'Braço Guitarra' || tipo === 'Braço Violão') {
+    afinacaoMidi = [64, 59, 55, 50, 45, 40]; // e B G D A E
+    nomesCordas = ['e', 'B', 'G', 'D', 'A', 'E'];
+  } else if (tipo === 'Braço Ukulele') {
+    afinacaoMidi = [69, 64, 60, 67]; // A E C G
+    nomesCordas = ['A', 'E', 'C', 'G'];
+  } else if (tipo === 'Braço Baixo') {
+    afinacaoMidi = [43, 38, 33, 28]; // G D A E
+    nomesCordas = ['G', 'D', 'A', 'E'];
+  }
+
+  const temTab = Boolean(afinacaoMidi);
+  const lowOpenPc = temTab ? (afinacaoMidi[afinacaoMidi.length - 1] % 12) : 0;
+  let baseFret = temTab ? ((rootIdx - lowOpenPc + 12) % 12) : 0;
+  if (baseFret === 0 && (id === 'GUI-B04' || id === 'GUI-B06' || id === 'GUI-B03')) baseFret = 5;
+
+  // 1. PALHETADA ALTERNADA E DIGITAÇÃO 1-2-3-4 (48 notas, 12 compassos, ↓ ↑ ↓ ↑)
+  if (temTab && (cfg.preset === 'spider1234' || id === 'GUI-B03' || titulo.indexOf('1-2-3-4') !== -1)) {
+    const startF = Math.max(1, Math.min(9, ((rootIdx - lowOpenPc + 12) % 12) || 1));
+    const steps = [];
+    let pIdx = 0;
+    for (let c = afinacaoMidi.length - 1; c >= 0; c--) {
+      for (let d = 0; d < 4; d++) {
+        const f = startF + d;
+        steps.push({ s: c, f: f, midi: afinacaoMidi[c] + f, pick: pIdx % 2 === 0 ? '↓' : '↑', root: d === 0 });
+        pIdx++;
+      }
+    }
+    for (let c = 0; c < afinacaoMidi.length; c++) {
+      for (let d = 3; d >= 0; d--) {
+        const f = startF + d;
+        steps.push({ s: c, f: f, midi: afinacaoMidi[c] + f, pick: pIdx % 2 === 0 ? '↓' : '↑', root: d === 0 });
+        pIdx++;
+      }
+    }
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: [0, 1, 2, 3].map(function(d) { return (rootIdx + d) % 12; }),
+      legenda: '↓ Palhetada para baixo • ↑ Palhetada para cima • Mantenha os 4 dedos próximos às casas ' + startF + '–' + (startF + 3)
+    };
+  }
+
+  // 2. HAMMER-ON E PULL-OFF LIMPOS (32 notas, 8 compassos com arcos H e P)
+  if (temTab && (id === 'GUI-B04' || titulo.indexOf('hammer-on') !== -1 || titulo.indexOf('pull-off') !== -1)) {
+    const f0 = baseFret > 9 ? 5 : baseFret;
+    const pares = [
+      [5, f0, f0 + 3], [4, f0, f0 + 2], [3, f0, f0 + 2],
+      [2, f0, f0 + 2], [1, f0, f0 + 3], [0, f0, f0 + 3]
+    ].filter(function(p) { return p[0] < afinacaoMidi.length; });
+    const steps = [];
+    // Subindo com Hammer-on (H)
+    pares.forEach(function(p) {
+      const m1 = afinacaoMidi[p[0]] + p[1];
+      const m2 = afinacaoMidi[p[0]] + p[2];
+      steps.push({ s: p[0], f: p[1], midi: m1, root: (m1 % 12) === rootIdx });
+      steps.push({ s: p[0], f: p[2], midi: m2, tech: 'H', slurFromPrev: true, root: (m2 % 12) === rootIdx });
+    });
+    // Descendo com Pull-off (P)
+    pares.slice().reverse().forEach(function(p) {
+      const m2 = afinacaoMidi[p[0]] + p[2];
+      const m1 = afinacaoMidi[p[0]] + p[1];
+      steps.push({ s: p[0], f: p[2], midi: m2, root: (m2 % 12) === rootIdx });
+      steps.push({ s: p[0], f: p[1], midi: m1, tech: 'P', slurFromPrev: true, root: (m1 % 12) === rootIdx });
+    });
+    // Sequência combinada H + P (Trinado nas cordas G e B)
+    const trC1 = Math.min(2, afinacaoMidi.length - 1);
+    const trC2 = Math.min(1, afinacaoMidi.length - 1);
+    [
+      [trC1, f0, f0 + 2], [trC2, f0, f0 + 3]
+    ].forEach(function(p) {
+      const m1 = afinacaoMidi[p[0]] + p[1];
+      const m2 = afinacaoMidi[p[0]] + p[2];
+      steps.push({ s: p[0], f: p[1], midi: m1, root: (m1 % 12) === rootIdx });
+      steps.push({ s: p[0], f: p[2], midi: m2, tech: 'H', slurFromPrev: true });
+      steps.push({ s: p[0], f: p[1], midi: m1, tech: 'P', slurFromPrev: true });
+      steps.push({ s: p[0], f: p[2], midi: m2, tech: 'H', slurFromPrev: true });
+    });
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: [0, 3, 5, 7, 10].map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'H = Hammer-on (martele sem palhetar) • P = Pull-off (belisque a corda ao soltar) • Clique em qualquer nota para ouvir'
+    };
+  }
+
+  // 3. BENDS DE MEIO TOM E UM TOM (b½ e b1 com seta curva e áudio com pitch-bend)
+  if (temTab && (id === 'GUI-B06' || titulo.indexOf('bend') !== -1)) {
+    const f0 = baseFret > 9 ? 5 : Math.max(2, baseFret);
+    const sG = Math.min(2, afinacaoMidi.length - 1);
+    const sB = Math.min(1, afinacaoMidi.length - 1);
+    const sE = 0;
+    const steps = [
+      // Compasso 1: Alvo e Bend de ½ tom na corda G (ex: casa 7 -> 8)
+      { s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2, tech: 'b½' },
+      { s: sG, f: f0 + 3, midi: afinacaoMidi[sG] + f0 + 3 },
+      { s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2, tech: 'b½' },
+      { s: sG, f: f0, midi: afinacaoMidi[sG] + f0, root: true },
+      // Compasso 2: Bend de 1 tom na corda G (ex: casa 7 -> 9)
+      { s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2, tech: 'b1' },
+      { s: sG, f: f0 + 4, midi: afinacaoMidi[sG] + f0 + 4 },
+      { s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2, tech: 'b1' },
+      { s: sB, f: f0, midi: afinacaoMidi[sB] + f0 },
+      // Compasso 3: Bend de 1 tom na corda B (ex: casa 8 -> 10)
+      { s: sB, f: f0 + 3, midi: afinacaoMidi[sB] + f0 + 3, tech: 'b1' },
+      { s: sB, f: f0 + 5, midi: afinacaoMidi[sB] + f0 + 5, root: true },
+      { s: sB, f: f0 + 3, midi: afinacaoMidi[sB] + f0 + 3, tech: 'b1' },
+      { s: sB, f: f0, midi: afinacaoMidi[sB] + f0 },
+      // Compasso 4: Frase de Blues com Bend + Resolução na Tônica
+      { s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2, tech: 'b1' },
+      { s: sB, f: f0, midi: afinacaoMidi[sB] + f0 },
+      { s: sE, f: f0, midi: afinacaoMidi[sE] + f0, root: true },
+      { s: sE, f: f0 + 3, midi: afinacaoMidi[sE] + f0 + 3, tech: 'b1' }
+    ];
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 1, ehEscala: false, temPadroes: false,
+      notasDiagrama: [0, 3, 5, 7, 10].map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'b½ = Bend de meio tom (1 casa) • b1 = Bend de 1 tom (2 casas) • A nota seguinte serve de referência de afinação'
+    };
+  }
+
+  // 4. POWER CHORDS E PALM MUTE (Acordes verticais com PM)
+  if (temTab && (id === 'GUI-B02' || titulo.indexOf('power chord') !== -1)) {
+    const f0 = baseFret > 7 ? 0 : baseFret;
+    const s6 = afinacaoMidi.length - 1;
+    const s5 = Math.max(0, afinacaoMidi.length - 2);
+    const s4 = Math.max(0, afinacaoMidi.length - 3);
+    function mkPC(fret, pm) {
+      const ch = [
+        { s: s6, f: fret, midi: afinacaoMidi[s6] + fret },
+        { s: s5, f: fret + 2, midi: afinacaoMidi[s5] + fret + 2 }
+      ];
+      if (afinacaoMidi.length >= 6) ch.push({ s: s4, f: fret + 2, midi: afinacaoMidi[s4] + fret + 2 });
+      return { s: s6, f: fret, midi: ch[0].midi, chord: ch, pm: pm, root: fret === f0 };
+    }
+    const steps = [
+      mkPC(f0, false), mkPC(f0, true), mkPC(f0, true), mkPC(f0 + 3, false),
+      mkPC(f0 + 3, true), mkPC(f0 + 3, true), mkPC(f0 + 5, false), mkPC(f0 + 5, true),
+      mkPC(f0 + 5, true), mkPC(f0 + 7, false), mkPC(f0 + 7, true), mkPC(f0 + 5, false),
+      mkPC(f0 + 3, false), mkPC(f0, true), mkPC(f0, true), mkPC(f0, false)
+    ];
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: [0, 7].map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'P.M. = Palm Mute (apoie a lateral da mão direita sobre a ponte) • Acordes empilhados: toque todas as cordas juntas'
+    };
+  }
+
+  // 5. RIFFS SINCOPADOS (GUI-B07)
+  if (temTab && (cfg.preset === 'riff_sincopado' || id === 'GUI-B07')) {
+    const f0 = baseFret > 7 ? 0 : baseFret;
+    const s6 = afinacaoMidi.length - 1;
+    const s5 = Math.max(0, afinacaoMidi.length - 2);
+    const steps = [
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, root: true },
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, pm: true },
+      { s: s6, f: f0 + 3, midi: afinacaoMidi[s6] + f0 + 3 },
+      { s: s5, f: f0, midi: afinacaoMidi[s5] + f0 },
+      { s: s5, f: f0 + 2, midi: afinacaoMidi[s5] + f0 + 2, tech: 'H', slurFromPrev: true },
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, pm: true },
+      { s: s6, f: f0 + 3, midi: afinacaoMidi[s6] + f0 + 3 },
+      { s: s6, f: f0 + 5, midi: afinacaoMidi[s6] + f0 + 5, tech: '/', slurFromPrev: true },
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, root: true },
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, pm: true },
+      { s: s5, f: f0 + 2, midi: afinacaoMidi[s5] + f0 + 2 },
+      { s: s5, f: f0, midi: afinacaoMidi[s5] + f0, tech: 'P', slurFromPrev: true },
+      { s: s6, f: f0 + 3, midi: afinacaoMidi[s6] + f0 + 3 },
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, pm: true },
+      { s: s6, f: f0 + 3, midi: afinacaoMidi[s6] + f0 + 3 },
+      { s: s6, f: f0, midi: afinacaoMidi[s6] + f0, root: true }
+    ];
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: [0, 3, 5, 7, 10].map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'P.M. = Palm Mute • H = Hammer-on • P = Pull-off • / = Slide • Controle o ruído abafando as cordas não tocadas'
+    };
+  }
+
+  // 6. DOUBLE STOPS (GUI-I04)
+  if (temTab && (id === 'GUI-I04' || titulo.indexOf('double stop') !== -1)) {
+    const f0 = Math.max(2, Math.min(7, baseFret || 5));
+    const sG = Math.min(2, afinacaoMidi.length - 1);
+    const sB = Math.min(1, afinacaoMidi.length - 1);
+    function mkDS(fG, fB, tech, slur) {
+      return {
+        s: sG, f: fG, midi: afinacaoMidi[sG] + fG,
+        chord: [{ s: sG, f: fG, midi: afinacaoMidi[sG] + fG }, { s: sB, f: fB, midi: afinacaoMidi[sB] + fB }],
+        tech: tech, slurFromPrev: slur
+      };
+    }
+    const steps = [
+      mkDS(f0, f0), mkDS(f0 + 2, f0 + 2, '/', true), mkDS(f0 + 2, f0 + 2), mkDS(f0, f0),
+      mkDS(f0 + 2, f0 + 2), mkDS(f0 + 4, f0 + 3, '/', true), mkDS(f0 + 2, f0 + 2), mkDS(f0, f0),
+      mkDS(f0, f0), mkDS(f0 + 2, f0 + 2, 'H', true), mkDS(f0 + 4, f0 + 3), mkDS(f0 + 2, f0 + 2),
+      mkDS(f0, f0), mkDS(f0 + 2, f0 + 2, '/', true), mkDS(f0, f0), mkDS(f0, f0)
+    ];
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: intervals.map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'Double Stops: toque as 2 cordas simultaneamente • / = Slide duplo • H = Hammer-on'
+    };
+  }
+
+  // 7. LEVADA FUNK E NOTAS FANTASMAS (GUI-I06)
+  if (temTab && (id === 'GUI-I06' || titulo.indexOf('funk') !== -1 || titulo.indexOf('notas fantasmas') !== -1)) {
+    const f0 = Math.max(2, Math.min(7, baseFret || 5));
+    const sE = 0, sB = 1, sG = 2;
+    const stab = {
+      s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2,
+      chord: [
+        { s: sG, f: f0 + 2, midi: afinacaoMidi[sG] + f0 + 2 },
+        { s: sB, f: f0 + 2, midi: afinacaoMidi[sB] + f0 + 2 },
+        { s: sE, f: f0 + 2, midi: afinacaoMidi[sE] + f0 + 2 }
+      ],
+      root: true
+    };
+    const ghost = { s: sB, f: 'X', midi: 0, dead: true, tech: 'X' };
+    const steps = [
+      stab, ghost, ghost, stab, ghost, stab, ghost, ghost,
+      stab, ghost, stab, ghost, ghost, stab, ghost, ghost
+    ];
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 4, ehEscala: false, temPadroes: false,
+      notasDiagrama: intervals.map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'X = Nota fantasma (abafada com a mão esquerda) • Mantenha a mão direita em movimento constante de semicolcheias'
+    };
+  }
+
+  // 8. CONEXÃO DE 2 DESENHOS DA PENTATÔNICA (GUI-I02)
+  if (temTab && (id === 'GUI-I02' || titulo.indexOf('2 desenhos') !== -1 || titulo.indexOf('conexão') !== -1)) {
+    const f0 = baseFret > 7 ? 5 : baseFret;
+    const asc = [
+      { s: 5, f: f0 }, { s: 5, f: f0 + 3 },
+      { s: 4, f: f0 }, { s: 4, f: f0 + 2 }, { s: 4, f: f0 + 5, tech: '/', slurFromPrev: true },
+      { s: 3, f: f0 + 2 }, { s: 3, f: f0 + 5 },
+      { s: 2, f: f0 + 2 }, { s: 2, f: f0 + 4 }, { s: 2, f: f0 + 7, tech: '/', slurFromPrev: true },
+      { s: 1, f: f0 + 5 }, { s: 1, f: f0 + 8 },
+      { s: 0, f: f0 + 5 }, { s: 0, f: f0 + 8 }
+    ].filter(function(n) { return n.s < afinacaoMidi.length; }).map(function(n) {
+      const m = afinacaoMidi[n.s] + n.f;
+      return Object.assign({}, n, { midi: m, root: (m % 12) === rootIdx });
+    });
+    const desc = asc.slice().reverse().map(function(n, idx) {
+      const cp = Object.assign({}, n);
+      delete cp.tech; delete cp.slurFromPrev;
+      if (idx === 4 || idx === 9) { cp.tech = '\\'; cp.slurFromPrev = true; }
+      return cp;
+    });
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: asc.concat(desc),
+      beatsPerBar: 4, subdiv: 2, ehEscala: true, temPadroes: false,
+      notasDiagrama: [0, 3, 5, 7, 10].map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: '/ = Slide subindo para o Desenho 2 • \\ = Slide descendo de volta ao Desenho 1'
+    };
+  }
+
+  // 9. ESCALAS COMPLETAS (Pentatônica Menor/Maior, Escala Blues, Escala Maior, Modo Dórico)
+  const ehEscala = cat.indexOf('escala') !== -1 || cat.indexOf('improviso') !== -1 || intervals.length >= 5 || titulo.indexOf('escala') !== -1 || titulo.indexOf('pentatônica') !== -1 || titulo.indexOf('dórico') !== -1;
+  if (ehEscala) {
+    if (temTab) {
+      const maxPer = intervals.length <= 5 ? 2 : 3;
+      const box = gerarBoxBracoEscala(afinacaoMidi, intervals, rootIdx, maxPer);
+      const steps = gerarPadroesEscala(box.asc, padrao || 'asc_desc');
+      return {
+        afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+        beatsPerBar: (padrao === 'tercinas') ? 3 : 4,
+        subdiv: (padrao === 'grupos4') ? 4 : ((padrao === 'tercinas') ? 3 : 2),
+        ehEscala: true, temPadroes: true,
+        notasDiagrama: intervals.map(function(iv) { return (rootIdx + iv) % 12; }),
+        legenda: 'Exercício completo em todas as cordas (subindo e descendo) • Alterne entre Subindo/Descendo, Tercinas e Grupos de 4 • Clique em qualquer nota para ouvir'
+      };
+    } else {
+      // Piano / Voz / Teoria: 2 oitavas completas subindo e descendo
+      const baseMidi = 60 + rootIdx;
+      const asc = [];
+      intervals.forEach(function(iv) { asc.push({ s: null, f: null, midi: baseMidi + iv, root: iv === 0 }); });
+      intervals.forEach(function(iv) { asc.push({ s: null, f: null, midi: baseMidi + 12 + iv, root: iv === 0 }); });
+      asc.push({ s: null, f: null, midi: baseMidi + 24, root: true });
+      const steps = gerarPadroesEscala(asc, padrao || 'asc_desc');
+      return {
+        afinacaoMidi: null, nomesCordas: null, steps: steps,
+        beatsPerBar: (padrao === 'tercinas') ? 3 : 4,
+        subdiv: (padrao === 'grupos4') ? 4 : ((padrao === 'tercinas') ? 3 : 2),
+        ehEscala: true, temPadroes: true,
+        notasDiagrama: intervals.map(function(iv) { return (rootIdx + iv) % 12; }),
+        legenda: 'Escala completa em 2 oitavas • Clique em qualquer nota na partitura ou tecla do piano para ouvir o som MIDI'
+      };
+    }
+  }
+
+  // 10. ACORDES, ARPEJOS, DEDILHADOS P-I-M-A, TRÍADES, PESTANAS, WALKING BASS, OITAVAS
+  if (temTab) {
+    const notasAlvo = intervals.map(function(iv) { return (rootIdx + iv) % 12; });
+    // Monta um voicing tocável na região do braço + arpejo subindo e descendo (16 tempos / 4 compassos)
+    const fMin = Math.max(0, baseFret > 8 ? baseFret - 5 : baseFret);
+    const fMax = fMin + 4;
+    const voicing = [];
+    for (let c = afinacaoMidi.length - 1; c >= 0; c--) {
+      for (let f = fMin; f <= fMax; f++) {
+        const m = afinacaoMidi[c] + f;
+        if (notasAlvo.indexOf(m % 12) !== -1) {
+          voicing.push({ s: c, f: f, midi: m, root: (m % 12) === rootIdx });
+          break;
+        }
+      }
+    }
+    const steps = [];
+    if (voicing.length) {
+      // Compasso 1: Acorde cheio + arpejo subindo
+      steps.push({ s: voicing[0].s, f: voicing[0].f, midi: voicing[0].midi, chord: voicing, root: true });
+      voicing.slice(0, 3).forEach(function(v) { steps.push(Object.assign({}, v)); });
+      // Compasso 2: Arpejo subindo completo
+      for (let i = 0; i < 4; i++) steps.push(Object.assign({}, voicing[i % voicing.length]));
+      // Compasso 3: Arpejo descendo
+      const rev = voicing.slice().reverse();
+      for (let i = 0; i < 4; i++) steps.push(Object.assign({}, rev[i % rev.length]));
+      // Compasso 4: Alternância baixo + agudas + acorde final
+      steps.push(Object.assign({}, voicing[0]));
+      steps.push(Object.assign({}, voicing[voicing.length - 1]));
+      steps.push(Object.assign({}, voicing[Math.floor(voicing.length / 2)]));
+      steps.push({ s: voicing[0].s, f: voicing[0].f, midi: voicing[0].midi, chord: voicing, root: true });
+    }
+    return {
+      afinacaoMidi: afinacaoMidi, nomesCordas: nomesCordas, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: notasAlvo,
+      legenda: 'Acorde montado + arpejo completo em 4 compassos • Clique em qualquer nota ou acorde para ouvir'
+    };
+  } else {
+    // Piano / Teoria: acorde cheio + arpejo subindo e descendo em 4 compassos
+    const baseMidi = (inst === 'Baixo' ? 48 : 60) + rootIdx;
+    const voicing = intervals.map(function(iv) { return { s: null, f: null, midi: baseMidi + iv, root: iv === 0 }; });
+    const voicingOct = voicing.concat([{ s: null, f: null, midi: baseMidi + 12, root: true }]);
+    const steps = [];
+    steps.push({ s: null, f: null, midi: baseMidi, chord: voicing, root: true });
+    voicingOct.slice(0, 3).forEach(function(v) { steps.push(Object.assign({}, v)); });
+    voicingOct.slice(0, 4).forEach(function(v) { steps.push(Object.assign({}, v)); });
+    voicingOct.slice().reverse().slice(0, 4).forEach(function(v) { steps.push(Object.assign({}, v)); });
+    steps.push(Object.assign({}, voicing[0]));
+    steps.push(Object.assign({}, voicing[voicing.length - 1]));
+    steps.push(Object.assign({}, voicing[Math.min(1, voicing.length - 1)]));
+    steps.push({ s: null, f: null, midi: baseMidi, chord: voicing, root: true });
+    return {
+      afinacaoMidi: null, nomesCordas: null, steps: steps,
+      beatsPerBar: 4, subdiv: 2, ehEscala: false, temPadroes: false,
+      notasDiagrama: intervals.map(function(iv) { return (rootIdx + iv) % 12; }),
+      legenda: 'Acorde + arpejo completo em 4 compassos • Clique em qualquer nota na partitura ou no teclado para ouvir'
+    };
+  }
+}
+
+function montarBlocoSvg(aula, emTelaCheia) {
+  const cfg = resolverConfigExercicioAula(aula);
+  if (!cfg) return '';
 
   const id = aula['ID Aula'];
-  const tipo = aula['Tipo Visual SVG'];
+  const tipo = cfg.tipo;
   const instrumento = aula['Instrumento'] || 'Piano';
 
-  // Partitura rítmica de Bateria (Rudimentos)
+  // Partitura rítmica de Bateria
   if (tipo === 'Partitura Bateria' && Array.isArray(cfg.steps)) {
-    const svgBat = desenharPartituraBateriaSvg(cfg.steps, cfg.accents || []);
+    const svgBat = desenharPartituraBateriaSvg(cfg.steps, cfg.accents || [], emTelaCheia);
+    if (emTelaCheia) {
+      return '<div class="study-fs-card" data-aula-id="' + esc(id) + '">' +
+        '<div class="study-fs-card-title"><span>🥁 Partitura Rítmica — ' + esc(cfg.label || aula['Título']) + '</span></div>' +
+        svgBat +
+        '<div class="study-legend-bar"><span>Amarelo: Acento (&gt;)</span><span>l/r: Flam/Drag</span><span>Clique em qualquer nota para ouvir a caixa</span></div>' +
+      '</div>';
+    }
     return '<div class="svg-box" data-aula-id="' + esc(id) + '">' +
       '<div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;">' +
         '<strong style="font-size:13px;color:var(--accent);">🥁 Partitura Rítmica — ' + esc(cfg.label || aula['Título']) + '</strong>' +
-        '<button type="button" class="btn btn-primary btn-xs" onclick="ouvirDiagramaAula(\'' + esc(id) + '\')">🔊 Ouvir rudimento</button>' +
+        '<div class="row-wrap">' +
+          '<button type="button" class="btn btn-xs" onclick="abrirEstudoTelaCheia(\'' + esc(id) + '\')">⛶ Tela Cheia</button>' +
+          '<button type="button" class="btn btn-primary btn-xs" onclick="ouvirDiagramaAula(\'' + esc(id) + '\')">🔊 Ouvir</button>' +
+        '</div>' +
       '</div>' +
       svgBat +
-      '<p style="font-size:11px;margin-top:8px;">Amarelo: Acento (&gt;) • l/r minúsculo: nota de apoio (Flam/Drag) • Verde ao tocar</p>' +
+      '<p style="font-size:11px;margin-top:8px;">Amarelo: Acento (&gt;) • Clique em qualquer nota para ouvir • Verde ao tocar</p>' +
     '</div>';
   }
 
-  const rootAtual = TONALIDADE_POR_AULA[id] || cfg.defaultRoot || 'C';
-  const rootIndex = NOTAS_CROMATICAS.indexOf(rootAtual);
-  const intervals = Array.isArray(cfg.intervals) ? cfg.intervals : [0, 4, 7];
-  const notasAlvo = intervals.map(function(i) { return (rootIndex + i) % 12; });
-
-  const ehAcorde = intervals.length <= 4 && String(aula['Categoria']).toLowerCase().indexOf('escala') === -1;
-  const baseOct = instrumento === 'Baixo' ? 48 : (instrumento === 'Guitarra' || instrumento === 'Violão' ? 52 : 60);
-  const baseMidi = baseOct + (rootIndex >= 0 ? rootIndex : 0);
-  const seqIntervals = ehAcorde ? intervals : intervals.concat([12]);
-  const midiSeq = seqIntervals.map(function(iv) { return baseMidi + iv; });
+  const rootAtual = TONALIDADE_POR_AULA[id] || cfg.defaultRoot || 'A';
+  const rootIndex = Math.max(0, NOTAS_CROMATICAS.indexOf(rootAtual));
+  const padraoAtual = PADRAO_POR_AULA[id] || 'asc_desc';
+  const ex = construirExercicioMusical(aula, cfg, rootAtual, padraoAtual);
+  const notasAlvo = ex.notasDiagrama || (cfg.intervals || [0, 4, 7]).map(function(i) { return (rootIndex + i) % 12; });
 
   const botoesTom = NOTAS_CROMATICAS.map(function(nota) {
     return '<button class="key-btn ' + (nota === rootAtual ? 'active' : '') + '" data-id="' + esc(id) + '" data-nota="' + esc(nota) + '" onclick="alterarTonalidadeAula(this)">' + esc(nota) + '</button>';
   }).join('');
 
-  let temTab = false;
-  let afinacaoMidi = null;
-  let nomesCordas = null;
-  let svgDiagrama = '';
+  const padroesHtml = ex.temPadroes
+    ? '<div class="row-wrap" style="margin-bottom:8px;">' +
+        '<span style="font-size:11.5px;color:var(--muted);font-weight:700;">Padrão:</span>' +
+        '<button type="button" class="btn btn-xs ' + (padraoAtual === 'asc_desc' ? 'btn-primary' : '') + '" onclick="alterarPadraoAula(\'' + esc(id) + '\',\'asc_desc\')">1. Subindo/Descendo</button>' +
+        '<button type="button" class="btn btn-xs ' + (padraoAtual === 'tercinas' ? 'btn-primary' : '') + '" onclick="alterarPadraoAula(\'' + esc(id) + '\',\'tercinas\')">2. Tercinas (3)</button>' +
+        '<button type="button" class="btn btn-xs ' + (padraoAtual === 'grupos4' ? 'btn-primary' : '') + '" onclick="alterarPadraoAula(\'' + esc(id) + '\',\'grupos4\')">3. Grupos de 4</button>' +
+      '</div>'
+    : '';
 
-  if (tipo === 'Braço Guitarra' || tipo === 'Braço Violão') {
-    temTab = true;
-    afinacaoMidi = [64, 59, 55, 50, 45, 40];
-    nomesCordas = ['e', 'B', 'G', 'D', 'A', 'E'];
-    svgDiagrama = desenharBracoSvg([4, 11, 7, 2, 9, 4], nomesCordas, notasAlvo, rootIndex, instrumento);
-  } else if (tipo === 'Braço Ukulele') {
-    temTab = true;
-    afinacaoMidi = [69, 64, 60, 67];
-    nomesCordas = ['A', 'E', 'C', 'G'];
-    svgDiagrama = desenharBracoSvg([9, 4, 0, 7], nomesCordas, notasAlvo, rootIndex, instrumento);
-  } else if (tipo === 'Braço Baixo') {
-    temTab = true;
-    afinacaoMidi = [43, 38, 33, 28];
-    nomesCordas = ['G', 'D', 'A', 'E'];
-    svgDiagrama = desenharBracoSvg([7, 2, 9, 4], nomesCordas, notasAlvo, rootIndex, instrumento);
+  let svgDiagrama = '';
+  if (ex.afinacaoMidi) {
+    svgDiagrama = desenharBracoSvg(ex.afinacaoMidi, ex.nomesCordas, notasAlvo, rootIndex, instrumento);
   } else if (tipo === 'Teclado Piano') {
     svgDiagrama = desenharPianoSvg(notasAlvo, rootIndex, instrumento);
   }
 
+  const temTab = Boolean(ex.afinacaoMidi);
   const modo = MODO_NOTACAO_POR_AULA[id] || 'todos';
   const tabsHtml =
     '<div class="notation-tabs">' +
@@ -4757,6 +5405,33 @@ function montarBlocoSvg(aula) {
       (temTab ? '<button type="button" class="btn btn-xs ' + (modo === 'tab' ? 'btn-primary' : '') + '" onclick="alterarModoNotacaoAula(\'' + esc(id) + '\',\'tab\')">Tablatura</button>' : '') +
       '<button type="button" class="btn btn-xs ' + (modo === 'partitura' ? 'btn-primary' : '') + '" onclick="alterarModoNotacaoAula(\'' + esc(id) + '\',\'partitura\')">Partitura</button>' +
     '</div>';
+
+  const svgTab = temTab ? desenharTablaturaSvg(ex, instrumento, emTelaCheia) : '';
+  const svgPart = desenharPartituraSvg(ex, rootIndex, instrumento, emTelaCheia);
+
+  if (emTelaCheia) {
+    let cardsFs = '';
+    if (svgDiagrama && (modo === 'todos' || modo === 'diagrama')) {
+      cardsFs += '<div class="study-fs-card" data-aula-id="' + esc(id) + '">' +
+        '<div class="study-fs-card-title"><span>🎸 Diagrama (' + esc(instrumento) + ') — Tom: ' + esc(rootAtual) + '</span><span style="font-size:11px;color:var(--muted);text-transform:none;">Toque em qualquer casa/tecla para ouvir</span></div>' +
+        svgDiagrama +
+      '</div>';
+    }
+    if (temTab && (modo === 'todos' || modo === 'tab')) {
+      cardsFs += '<div class="study-fs-card" data-aula-id="' + esc(id) + '">' +
+        '<div class="study-fs-card-title"><span>📑 Tablatura Completa (' + Math.ceil(ex.steps.length / (ex.beatsPerBar || 4)) + ' compassos)</span><span style="font-size:11px;color:var(--muted);text-transform:none;">Toque em qualquer nota para ouvir</span></div>' +
+        svgTab +
+        '<div class="study-legend-bar"><span>' + esc(ex.legenda || '') + '</span></div>' +
+      '</div>';
+    }
+    if (modo === 'todos' || modo === 'partitura') {
+      cardsFs += '<div class="study-fs-card" data-aula-id="' + esc(id) + '">' +
+        '<div class="study-fs-card-title"><span>🎼 Partitura Completa (' + (instrumento === 'Baixo' ? 'Clave de Fá' : 'Clave de Sol') + ')</span><span style="font-size:11px;color:var(--muted);text-transform:none;">Toque em qualquer nota para ouvir</span></div>' +
+        svgPart +
+      '</div>';
+    }
+    return { controlsHtml: '<div class="key-bar">' + botoesTom + '</div><div class="row-between" style="flex-wrap:wrap;gap:8px;">' + tabsHtml + '<button type="button" class="btn btn-xs" onclick="alternarModoGrausSvg()">' + (MODO_SVG_GRAUS ? 'Exibir Notas' : 'Exibir Graus') + '</button></div>', patternHtml: padroesHtml, bodyHtml: cardsFs };
+  }
 
   let corpoHtml = '';
   if (svgDiagrama && (modo === 'todos' || modo === 'diagrama')) {
@@ -4767,30 +5442,111 @@ function montarBlocoSvg(aula) {
   }
   if (temTab && (modo === 'todos' || modo === 'tab')) {
     corpoHtml += '<div class="notation-section">' +
-      '<div class="notation-section-title">Tablatura (TAB)</div>' +
-      desenharTablaturaSvg(afinacaoMidi, nomesCordas, midiSeq, ehAcorde) +
+      '<div class="notation-section-title">Tablatura Completa (' + Math.ceil(ex.steps.length / (ex.beatsPerBar || 4)) + ' compassos)</div>' +
+      svgTab +
     '</div>';
   }
   if (modo === 'todos' || modo === 'partitura') {
     corpoHtml += '<div class="notation-section">' +
       '<div class="notation-section-title">Partitura (' + (instrumento === 'Baixo' ? 'Clave de Fá' : 'Clave de Sol') + ')</div>' +
-      desenharPartituraSvg(midiSeq, rootIndex, instrumento === 'Baixo') +
+      svgPart +
     '</div>';
   }
 
   return '<div class="svg-box" data-aula-id="' + esc(id) + '">' +
     '<div class="row-between" style="margin-bottom:10px;flex-wrap:wrap;">' +
-      '<strong style="font-size:13px;color:var(--accent);">' + esc(cfg.label || 'Diagrama') + ' em ' + esc(rootAtual) + '</strong>' +
+      '<strong style="font-size:13px;color:var(--accent);">' + esc(cfg.label || aula['Título']) + ' em ' + esc(rootAtual) + '</strong>' +
       '<div class="row-wrap">' +
-        '<button type="button" class="btn btn-xs" onclick="alternarModoGrausSvg()">' + (MODO_SVG_GRAUS ? 'Exibir Notas' : 'Exibir Graus') + '</button>' +
+        '<button type="button" class="btn btn-xs" onclick="alternarModoGrausSvg()">' + (MODO_SVG_GRAUS ? 'Notas' : 'Graus') + '</button>' +
+        '<button type="button" class="btn btn-xs" onclick="abrirEstudoTelaCheia(\'' + esc(id) + '\')">⛶ Tela Cheia</button>' +
         '<button type="button" class="btn btn-primary btn-xs" onclick="ouvirDiagramaAula(\'' + esc(id) + '\')">🔊 Ouvir</button>' +
+        '<button type="button" class="btn btn-xs" onclick="pararExercicioAula(\'' + esc(id) + '\')">⏹</button>' +
       '</div>' +
     '</div>' +
     '<div class="key-bar">' + botoesTom + '</div>' +
+    padroesHtml +
     tabsHtml +
     corpoHtml +
-    '<p style="font-size:11px;margin-top:8px;">Amarelo: Tônica • Branco: Demais notas • Verde: Nota tocando agora (clique em Ouvir)</p>' +
+    '<p style="font-size:11px;margin-top:8px;">' + esc(ex.legenda || 'Clique em qualquer nota para ouvir o som MIDI • Amarelo: Tônica • Verde: Nota tocando agora') + '</p>' +
   '</div>';
+}
+
+function abrirEstudoTelaCheia(idAula) {
+  const aula = (APP_STATE.biblioteca || []).find(function(a) { return a['ID Aula'] === idAula; });
+  if (!aula) return;
+  STUDY_FS_ID = idAula;
+  STUDY_FS_BPM = Math.max(40, Math.min(220, Number(aula['BPM Sugerido']) || 80));
+  STUDY_FS_PLAYING = false;
+  limparDestaquesAula(idAula);
+  renderizarEstudoTelaCheia();
+  document.getElementById('estudoFullscreenOverlay').classList.add('open');
+}
+
+function fecharEstudoTelaCheia() {
+  pararExercicioAula(STUDY_FS_ID);
+  STUDY_FS_ID = '';
+  document.getElementById('estudoFullscreenOverlay').classList.remove('open');
+}
+
+function renderizarEstudoTelaCheia() {
+  if (!STUDY_FS_ID) return;
+  const aula = (APP_STATE.biblioteca || []).find(function(a) { return a['ID Aula'] === STUDY_FS_ID; });
+  if (!aula) return;
+
+  document.getElementById('studyFsBadge').textContent = (aula['Instrumento'] || 'Estudo') + ' • ' + (aula['Nível'] || '');
+  document.getElementById('studyFsTitle').textContent = aula['Título'] || 'Exercício';
+  document.getElementById('studyFsSub').textContent = aula['Resumo do Objetivo'] || '';
+  document.getElementById('studyFsBpmVal').textContent = STUDY_FS_BPM + ' BPM';
+  document.getElementById('btnStudyFsPlay').textContent = STUDY_FS_PLAYING ? '⏹ Parar' : '▶ Tocar';
+  document.getElementById('btnStudyFsLoop').textContent = STUDY_FS_LOOP ? '🔁 Loop: On' : '🔁 Loop: Off';
+  document.getElementById('btnStudyFsLoop').classList.toggle('btn-primary', STUDY_FS_LOOP);
+
+  const res = montarBlocoSvg(aula, true);
+  const ctrl = document.getElementById('studyFsControls');
+  const patBar = document.getElementById('studyFsPatternBar');
+  const body = document.getElementById('studyFsBody');
+
+  if (typeof res === 'string') {
+    ctrl.innerHTML = '';
+    patBar.style.display = 'none';
+    body.innerHTML = res;
+  } else if (res) {
+    ctrl.innerHTML = res.controlsHtml || '';
+    if (res.patternHtml) {
+      patBar.innerHTML = res.patternHtml;
+      patBar.style.display = 'flex';
+    } else {
+      patBar.style.display = 'none';
+    }
+    body.innerHTML = res.bodyHtml || '';
+  }
+}
+
+function alternarPlayEstudoTelaCheia() {
+  if (!STUDY_FS_ID) return;
+  if (STUDY_FS_PLAYING) {
+    pararExercicioAula(STUDY_FS_ID);
+  } else {
+    ouvirDiagramaAula(STUDY_FS_ID, { bpm: STUDY_FS_BPM, loop: STUDY_FS_LOOP });
+  }
+}
+
+function alternarLoopEstudoTelaCheia() {
+  STUDY_FS_LOOP = !STUDY_FS_LOOP;
+  const btn = document.getElementById('btnStudyFsLoop');
+  if (btn) {
+    btn.textContent = STUDY_FS_LOOP ? '🔁 Loop: On' : '🔁 Loop: Off';
+    btn.classList.toggle('btn-primary', STUDY_FS_LOOP);
+  }
+}
+
+function ajustarBpmEstudoFs(delta) {
+  STUDY_FS_BPM = Math.max(40, Math.min(220, STUDY_FS_BPM + delta));
+  const el = document.getElementById('studyFsBpmVal');
+  if (el) el.textContent = STUDY_FS_BPM + ' BPM';
+  if (STUDY_FS_PLAYING && STUDY_FS_ID) {
+    ouvirDiagramaAula(STUDY_FS_ID, { bpm: STUDY_FS_BPM, loop: STUDY_FS_LOOP });
+  }
 }
 
 function rotuloNotaSvg(notaIdx, rootIndex) {
@@ -4799,14 +5555,15 @@ function rotuloNotaSvg(notaIdx, rootIndex) {
   return NOMES_GRAUS[dist];
 }
 
-function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex, instrumento) {
-  const numCordas = afinacao.length;
+function desenharBracoSvg(afinacaoMidi, nomesCordas, notasAlvo, rootIndex, instrumento) {
+  const numCordas = afinacaoMidi.length;
   const numCasas = 12;
   const w = 640;
   const h = numCordas * 28 + 42;
   const startX = 44;
   const boardH = (numCordas - 1) * 28;
   const fretW = (w - startX - 16) / numCasas;
+  const instEsc = esc(instrumento || 'Guitarra');
 
   let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:520px;display:block;">';
   s += '<rect x="' + startX + '" y="16" width="' + (w - startX - 16) + '" height="' + boardH + '" fill="#18181b" rx="4"/>';
@@ -4833,13 +5590,13 @@ function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex, instrumen
     s += '<text x="16" y="' + (y + 4) + '" fill="#d4d4d8" font-size="12" font-weight="700" text-anchor="middle">' + nomesCordas[c] + '</text>';
 
     for (let f = 0; f <= numCasas; f++) {
-      const notaIdx = (afinacao[c] + f) % 12;
+      const midiReal = afinacaoMidi[c] + f;
+      const notaIdx = midiReal % 12;
       if (notasAlvo.indexOf(notaIdx) !== -1) {
         const cx = f === 0 ? startX - 13 : startX + f * fretW - fretW / 2;
         const ehRoot = notaIdx === rootIndex;
         const fill = ehRoot ? '#facc15' : '#f4f4f5';
-        const midiClick = 52 + notaIdx;
-        s += '<g data-midi-pc="' + notaIdx + '" style="cursor:pointer;" onclick="tocarNotaSynth(' + midiClick + ',0,0.6,0.2,\'' + esc(instrumento || 'Guitarra') + '\')">';
+        s += '<g class="svg-note-clickable" data-midi-exact="' + c + '-' + f + '" data-midi-pc="' + notaIdx + '" onclick="clicarNotaExercicioSvg(this,' + midiReal + ',\'' + instEsc + '\')">';
         s += '<circle cx="' + cx + '" cy="' + y + '" r="10.5" fill="' + fill + '"/>';
         s += '<text x="' + cx + '" y="' + (y + 3.5) + '" fill="#09090b" font-size="9.5" font-weight="800" text-anchor="middle">' + rotuloNotaSvg(notaIdx, rootIndex) + '</text>';
         s += '</g>';
@@ -4850,133 +5607,265 @@ function desenharBracoSvg(afinacao, nomesCordas, notasAlvo, rootIndex, instrumen
   return s;
 }
 
-function desenharTablaturaSvg(afinacaoMidi, nomesCordas, midiSeq, ehAcorde) {
+function desenharTablaturaSvg(ex, instrumento, emTelaCheia) {
+  const afinacaoMidi = ex.afinacaoMidi;
+  const nomesCordas = ex.nomesCordas;
+  const steps = ex.steps || [];
+  const beatsPerBar = ex.beatsPerBar || 4;
   const numCordas = afinacaoMidi.length;
-  const stepW = ehAcorde ? 58 : 48;
-  const startX = 50;
-  const w = Math.max(360, startX + midiSeq.length * stepW + 30);
-  const h = numCordas * 22 + 34;
+  const instEsc = esc(instrumento || 'Guitarra');
+  const mobile = typeof window !== 'undefined' && window.innerWidth < 620;
+  const barsPerSys = emTelaCheia ? (mobile ? 2 : 4) : (mobile ? 2 : 3);
+  const stepsPerSys = barsPerSys * beatsPerBar;
+  const numSystems = Math.max(1, Math.ceil(steps.length / stepsPerSys));
 
-  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:340px;display:block;">';
-  s += '<text x="20" y="' + (16 + ((numCordas - 1) * 22) / 2 - 8) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">T</text>';
-  s += '<text x="20" y="' + (16 + ((numCordas - 1) * 22) / 2 + 4) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">A</text>';
-  s += '<text x="20" y="' + (16 + ((numCordas - 1) * 22) / 2 + 16) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">B</text>';
+  const startX = 56;
+  const lineGap = 19;
+  const sysTopPad = 32;
+  const sysBottomPad = 24;
+  const sysHeight = sysTopPad + (numCordas - 1) * lineGap + sysBottomPad;
+  const stepW = emTelaCheia ? 44 : 40;
+  const w = startX + stepsPerSys * stepW + 24;
+  const totalH = numSystems * sysHeight + 8;
 
-  for (let c = 0; c < numCordas; c++) {
-    const y = 18 + c * 22;
-    s += '<line x1="' + startX + '" y1="' + y + '" x2="' + (w - 14) + '" y2="' + y + '" stroke="#52525b" stroke-width="1.2"/>';
-    s += '<text x="38" y="' + (y + 4) + '" fill="#a1a1aa" font-size="10.5" font-weight="700" text-anchor="middle">' + nomesCordas[c] + '</text>';
-  }
+  let s = '<svg viewBox="0 0 ' + w + ' ' + totalH + '" width="100%" style="min-width:' + Math.min(w, 340) + 'px;display:block;">';
 
-  midiSeq.forEach(function(midi, idx) {
-    // Encontra a corda mais natural (casa 0..12 preferindo região 0..7)
-    let melhorCorda = numCordas - 1;
-    let melhorCasa = 0;
-    let melhorScore = 999;
+  for (let sys = 0; sys < numSystems; sys++) {
+    const baseY = sys * sysHeight + sysTopPad;
+    const firstIdx = sys * stepsPerSys;
+    const sysSteps = steps.slice(firstIdx, firstIdx + stepsPerSys);
+    const barNumStart = sys * barsPerSys + 1;
+    const endX = startX + Math.max(beatsPerBar, sysSteps.length) * stepW + 10;
+
+    // Número do compasso no canto superior esquerdo
+    s += '<text x="' + startX + '" y="' + (baseY - 14) + '" fill="#a1a1aa" font-size="10" font-weight="700">' + barNumStart + '</text>';
+
+    // Rótulo TAB + linhas das cordas
+    const midY = baseY + ((numCordas - 1) * lineGap) / 2;
+    s += '<text x="18" y="' + (midY - 10) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">T</text>';
+    s += '<text x="18" y="' + (midY + 3) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">A</text>';
+    s += '<text x="18" y="' + (midY + 16) + '" fill="#facc15" font-size="11" font-weight="800" text-anchor="middle">B</text>';
+
     for (let c = 0; c < numCordas; c++) {
-      let diff = midi - afinacaoMidi[c];
-      while (diff < 0) diff += 12;
-      while (diff > 14) diff -= 12;
-      if (diff >= 0 && diff <= 12) {
-        const score = Math.abs(diff - 3) + (c * 0.15);
-        if (score < melhorScore) {
-          melhorScore = score;
-          melhorCorda = c;
-          melhorCasa = diff;
+      const y = baseY + c * lineGap;
+      s += '<line x1="' + startX + '" y1="' + y + '" x2="' + endX + '" y2="' + y + '" stroke="#52525b" stroke-width="1.1"/>';
+      s += '<text x="40" y="' + (y + 3.5) + '" fill="#a1a1aa" font-size="10" font-weight="700" text-anchor="middle">' + nomesCordas[c] + '</text>';
+    }
+
+    // Barra inicial e barras de compasso
+    const bottomLineY = baseY + (numCordas - 1) * lineGap;
+    s += '<line x1="' + startX + '" y1="' + baseY + '" x2="' + startX + '" y2="' + bottomLineY + '" stroke="#a1a1aa" stroke-width="1.8"/>';
+    const barsThisSys = Math.ceil(sysSteps.length / beatsPerBar);
+    for (let b = 1; b <= barsThisSys; b++) {
+      const bx = startX + b * beatsPerBar * stepW;
+      const ehUltima = (sys === numSystems - 1 && b === barsThisSys);
+      s += '<line x1="' + bx + '" y1="' + baseY + '" x2="' + bx + '" y2="' + bottomLineY + '" stroke="' + (ehUltima ? '#facc15' : '#71717a') + '" stroke-width="' + (ehUltima ? '2.4' : '1.2') + '"/>';
+      if (ehUltima) {
+        s += '<line x1="' + (bx - 4) + '" y1="' + baseY + '" x2="' + (bx - 4) + '" y2="' + bottomLineY + '" stroke="#facc15" stroke-width="1"/>';
+      }
+    }
+
+    // Notas do sistema
+    sysSteps.forEach(function(st, localIdx) {
+      const gIdx = firstIdx + localIdx;
+      const cx = startX + localIdx * stepW + stepW * 0.5;
+      const prevCx = startX + (localIdx - 1) * stepW + stepW * 0.5;
+
+      // Indicador P.M. ou Palhetada ↓ ↑ acima da pauta
+      if (st.pm) {
+        s += '<text x="' + cx + '" y="' + (baseY - 12) + '" fill="#a1a1aa" font-size="9" font-weight="700" text-anchor="middle">P.M.</text>';
+      } else if (st.pick) {
+        s += '<text x="' + cx + '" y="' + (baseY - 11) + '" fill="#38bdf8" font-size="11" font-weight="800" text-anchor="middle">' + st.pick + '</text>';
+      }
+
+      // Arco de Hammer-on / Pull-off ou linha de Slide conectando à nota anterior
+      if (st.slurFromPrev && localIdx > 0 && st.s !== null && st.s !== undefined) {
+        const cy = baseY + st.s * lineGap;
+        if (st.tech === 'H' || st.tech === 'P') {
+          const arcY = cy - 15;
+          const corArc = st.tech === 'H' ? '#facc15' : '#38bdf8';
+          s += '<path d="M' + (prevCx + 4) + ' ' + (cy - 7) + ' Q' + ((prevCx + cx) / 2) + ' ' + (arcY - 8) + ' ' + (cx - 4) + ' ' + (cy - 7) + '" fill="none" stroke="' + corArc + '" stroke-width="1.5"/>';
+          s += '<text x="' + ((prevCx + cx) / 2) + '" y="' + (arcY - 5) + '" fill="' + corArc + '" font-size="9.5" font-weight="900" text-anchor="middle">' + st.tech + '</text>';
+        } else if (st.tech === '/' || st.tech === '\\') {
+          const y1 = st.tech === '/' ? (cy + 5) : (cy - 5);
+          const y2 = st.tech === '/' ? (cy - 5) : (cy + 5);
+          s += '<line x1="' + (prevCx + 11) + '" y1="' + y1 + '" x2="' + (cx - 11) + '" y2="' + y2 + '" stroke="#facc15" stroke-width="1.6"/>';
         }
       }
-    }
-    const cx = startX + 26 + idx * stepW;
-    const cy = 18 + melhorCorda * 22;
-    const pc = ((midi % 12) + 12) % 12;
-    const ehRoot = idx === 0;
-    s += '<g data-step-idx="' + idx + '" data-midi-pc="' + pc + '">';
-    s += '<rect x="' + (cx - 11) + '" y="' + (cy - 9) + '" width="22" height="18" rx="5" fill="' + (ehRoot ? '#facc15' : '#27272a') + '" stroke="' + (ehRoot ? '#facc15' : '#71717a') + '" stroke-width="1.2"/>';
-    s += '<text x="' + cx + '" y="' + (cy + 4) + '" fill="' + (ehRoot ? '#09090b' : '#f4f4f5') + '" font-size="11" font-weight="800" text-anchor="middle">' + melhorCasa + '</text>';
-    s += '</g>';
-  });
+
+      // Seta de Bend (b½ ou b1)
+      if (st.tech === 'b½' || st.tech === 'b1') {
+        const cy = baseY + st.s * lineGap;
+        s += '<path d="M' + (cx + 10) + ' ' + cy + ' Q' + (cx + 17) + ' ' + cy + ' ' + (cx + 17) + ' ' + (cy - 14) + '" fill="none" stroke="#f59e0b" stroke-width="1.6"/>';
+        s += '<polygon points="' + (cx + 17) + ',' + (cy - 17) + ' ' + (cx + 14) + ',' + (cy - 11) + ' ' + (cx + 20) + ',' + (cy - 11) + '" fill="#f59e0b"/>';
+        s += '<text x="' + (cx + 17) + '" y="' + (cy - 19) + '" fill="#f59e0b" font-size="9" font-weight="800" text-anchor="middle">' + (st.tech === 'b½' ? '½' : '1') + '</text>';
+      }
+
+      // Haste rítmica abaixo da TAB (como na Penta.webp)
+      s += '<line x1="' + cx + '" y1="' + (bottomLineY + 3) + '" x2="' + cx + '" y2="' + (bottomLineY + 15) + '" stroke="#52525b" stroke-width="1.2"/>';
+
+      // Nota simples, nota morta (X) ou acorde empilhado
+      const midiList = Array.isArray(st.chord) && st.chord.length
+        ? st.chord.map(function(n) { return n.midi; }).join(',')
+        : String(st.midi || 0);
+      const techArg = st.tech ? esc(st.tech) : '';
+      const pc = st.midi ? ((st.midi % 12) + 12) % 12 : -1;
+
+      s += '<g class="svg-note-clickable" data-step-idx="' + gIdx + '" data-midi-pc="' + pc + '" onclick="clicarNotaExercicioSvg(this,\'' + midiList + '\',\'' + instEsc + '\',\'' + techArg + '\')">';
+      if (Array.isArray(st.chord) && st.chord.length) {
+        st.chord.forEach(function(cn) {
+          const cy = baseY + cn.s * lineGap;
+          s += '<rect x="' + (cx - 10) + '" y="' + (cy - 8) + '" width="20" height="16" rx="4" fill="' + (st.root ? '#facc15' : '#27272a') + '" stroke="' + (st.root ? '#facc15' : '#71717a') + '" stroke-width="1.1"/>';
+          s += '<text x="' + cx + '" y="' + (cy + 3.5) + '" fill="' + (st.root ? '#09090b' : '#f4f4f5') + '" font-size="10.5" font-weight="800" text-anchor="middle">' + cn.f + '</text>';
+        });
+      } else {
+        const cy = baseY + (st.s || 0) * lineGap;
+        const txtFret = st.dead ? 'X' : String(st.f);
+        s += '<rect x="' + (cx - 10) + '" y="' + (cy - 8) + '" width="20" height="16" rx="4" fill="' + (st.root ? '#facc15' : '#27272a') + '" stroke="' + (st.root ? '#facc15' : '#71717a') + '" stroke-width="1.1"/>';
+        s += '<text x="' + cx + '" y="' + (cy + 3.5) + '" fill="' + (st.root ? '#09090b' : '#f4f4f5') + '" font-size="10.5" font-weight="800" text-anchor="middle">' + txtFret + '</text>';
+      }
+      s += '</g>';
+    });
+  }
 
   s += '</svg>';
   return s;
 }
 
-function desenharPartituraSvg(midiSeq, rootIndex, ehBaixo) {
-  const stepW = 50;
-  const startX = 56;
-  const w = Math.max(360, startX + midiSeq.length * stepW + 24);
-  const h = 118;
-  const topLineY = 28;
-  const lineGap = 10;
+function desenharPartituraSvg(ex, rootIndex, instrumento, emTelaCheia) {
+  const steps = ex.steps || [];
+  const beatsPerBar = ex.beatsPerBar || 4;
+  const ehBaixo = instrumento === 'Baixo';
+  const instEsc = esc(instrumento || 'Piano');
+  const mobile = typeof window !== 'undefined' && window.innerWidth < 620;
+  const barsPerSys = emTelaCheia ? (mobile ? 2 : 4) : (mobile ? 2 : 3);
+  const stepsPerSys = barsPerSys * beatsPerBar;
+  const numSystems = Math.max(1, Math.ceil(steps.length / stepsPerSys));
 
-  // Mapeia MIDI para posição diatônica (C4=28)
+  const startX = 56;
+  const lineGap = 9;
+  const sysHeight = 114;
+  const stepW = emTelaCheia ? 44 : 40;
+  const w = startX + stepsPerSys * stepW + 24;
+  const totalH = numSystems * sysHeight + 8;
+
   const diatonicaPorPc = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
   const sustenidoPorPc = [false, true, false, true, false, false, true, false, true, false, true, false];
-  const refDiat = ehBaixo ? 22 : 34; // Linha do meio: D3 (22) na Clave de Fá, B4 (34) na Clave de Sol
-  const midLineY = topLineY + 2 * lineGap;
+  // Guitarra/Violão soam uma oitava abaixo do escrito na Clave de Sol (+12 na notação)
+  const shiftNotacao = (instrumento === 'Guitarra' || instrumento === 'Violão') ? 12 : 0;
+  const refDiat = ehBaixo ? 22 : 34;
 
-  let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:340px;display:block;">';
-  for (let l = 0; l < 5; l++) {
-    const y = topLineY + l * lineGap;
-    s += '<line x1="14" y1="' + y + '" x2="' + (w - 14) + '" y2="' + y + '" stroke="#52525b" stroke-width="1.1"/>';
-  }
-  s += '<text x="24" y="' + (ehBaixo ? 58 : 62) + '" fill="#facc15" font-size="' + (ehBaixo ? 30 : 38) + '" font-family="serif">' + (ehBaixo ? '𝄢' : '𝄞') + '</text>';
-
-  midiSeq.forEach(function(midi, idx) {
-    const pc = ((midi % 12) + 12) % 12;
-    const oct = Math.floor(midi / 12) - 1;
+  function midiParaY(midi, topLineY) {
+    const mNot = midi + shiftNotacao;
+    const pc = ((mNot % 12) + 12) % 12;
+    const oct = Math.floor(mNot / 12) - 1;
     const diat = oct * 7 + diatonicaPorPc[pc];
-    const delta = diat - refDiat;
-    const cy = Math.max(12, Math.min(92, midLineY - delta * (lineGap / 2)));
-    const cx = startX + 18 + idx * stepW;
-    const ehRoot = pc === rootIndex;
-    const fill = ehRoot ? '#facc15' : '#f4f4f5';
+    const midLineY = topLineY + 2 * lineGap;
+    return {
+      cy: Math.max(topLineY - 18, Math.min(topLineY + 54, midLineY - (diat - refDiat) * (lineGap / 2))),
+      pc: pc,
+      sharp: sustenidoPorPc[pc]
+    };
+  }
 
-    // Linhas suplementares se fora do pentagrama
-    if (cy >= topLineY + 5 * lineGap) {
-      for (let ly = topLineY + 5 * lineGap; ly <= cy + 1; ly += lineGap) {
-        s += '<line x1="' + (cx - 11) + '" y1="' + ly + '" x2="' + (cx + 11) + '" y2="' + ly + '" stroke="#71717a" stroke-width="1.1"/>';
-      }
-    } else if (cy <= topLineY - lineGap) {
-      for (let ly = topLineY - lineGap; ly >= cy - 1; ly -= lineGap) {
-        s += '<line x1="' + (cx - 11) + '" y1="' + ly + '" x2="' + (cx + 11) + '" y2="' + ly + '" stroke="#71717a" stroke-width="1.1"/>';
-      }
+  let s = '<svg viewBox="0 0 ' + w + ' ' + totalH + '" width="100%" style="min-width:' + Math.min(w, 340) + 'px;display:block;">';
+
+  for (let sys = 0; sys < numSystems; sys++) {
+    const topLineY = sys * sysHeight + 30;
+    const midLineY = topLineY + 2 * lineGap;
+    const bottomLineY = topLineY + 4 * lineGap;
+    const firstIdx = sys * stepsPerSys;
+    const sysSteps = steps.slice(firstIdx, firstIdx + stepsPerSys);
+    const endX = startX + Math.max(beatsPerBar, sysSteps.length) * stepW + 10;
+
+    for (let l = 0; l < 5; l++) {
+      const y = topLineY + l * lineGap;
+      s += '<line x1="14" y1="' + y + '" x2="' + endX + '" y2="' + y + '" stroke="#52525b" stroke-width="1"/>';
+    }
+    s += '<text x="22" y="' + (ehBaixo ? (topLineY + 27) : (topLineY + 31)) + '" fill="#facc15" font-size="' + (ehBaixo ? 28 : 34) + '" font-family="serif">' + (ehBaixo ? '𝄢' : '𝄞') + '</text>';
+    s += '<text x="' + startX + '" y="' + (topLineY - 12) + '" fill="#a1a1aa" font-size="9.5" font-weight="700">' + (sys * barsPerSys + 1) + '</text>';
+
+    const barsThisSys = Math.ceil(sysSteps.length / beatsPerBar);
+    for (let b = 1; b <= barsThisSys; b++) {
+      const bx = startX + b * beatsPerBar * stepW;
+      const ehUltima = (sys === numSystems - 1 && b === barsThisSys);
+      s += '<line x1="' + bx + '" y1="' + topLineY + '" x2="' + bx + '" y2="' + bottomLineY + '" stroke="' + (ehUltima ? '#facc15' : '#71717a') + '" stroke-width="' + (ehUltima ? '2.4' : '1.1') + '"/>';
     }
 
-    s += '<g data-step-idx="' + idx + '" data-midi-pc="' + pc + '">';
-    if (sustenidoPorPc[pc]) {
-      s += '<text x="' + (cx - 13) + '" y="' + (cy + 4) + '" fill="#a1a1aa" font-size="12" font-weight="700">#</text>';
-    }
-    // Haste da nota
-    const hasteCima = cy >= midLineY;
-    if (hasteCima) {
-      s += '<line x1="' + (cx + 5.5) + '" y1="' + cy + '" x2="' + (cx + 5.5) + '" y2="' + (cy - 26) + '" stroke="' + fill + '" stroke-width="1.6"/>';
-    } else {
-      s += '<line x1="' + (cx - 5.5) + '" y1="' + cy + '" x2="' + (cx - 5.5) + '" y2="' + (cy + 26) + '" stroke="' + fill + '" stroke-width="1.6"/>';
-    }
-    s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="6.5" ry="4.8" fill="' + fill + '" transform="rotate(-18 ' + cx + ' ' + cy + ')"/>';
-    s += '<text x="' + cx + '" y="' + (h - 6) + '" fill="#a1a1aa" font-size="10" font-weight="700" text-anchor="middle">' + NOTAS_CROMATICAS[pc] + '</text>';
-    s += '</g>';
-  });
+    sysSteps.forEach(function(st, localIdx) {
+      const gIdx = firstIdx + localIdx;
+      const cx = startX + localIdx * stepW + stepW * 0.5;
+      const prevCx = startX + (localIdx - 1) * stepW + stepW * 0.5;
+      const midiList = Array.isArray(st.chord) && st.chord.length
+        ? st.chord.map(function(n) { return n.midi; }).join(',')
+        : String(st.midi || 0);
+      const techArg = st.tech ? esc(st.tech) : '';
+
+      if (st.dead) {
+        s += '<g class="svg-note-clickable" data-step-idx="' + gIdx + '" onclick="clicarNotaExercicioSvg(this,\'0\',\'' + instEsc + '\',\'X\')">';
+        s += '<text x="' + cx + '" y="' + (midLineY + 4) + '" fill="#a1a1aa" font-size="13" font-weight="800" text-anchor="middle">×</text>';
+        s += '</g>';
+        return;
+      }
+
+      const notasRender = (Array.isArray(st.chord) && st.chord.length)
+        ? st.chord.map(function(n) { return n.midi; })
+        : [st.midi];
+      const posList = notasRender.map(function(m) { return midiParaY(m, topLineY); });
+      const mainPos = posList[0];
+      const fill = st.root ? '#facc15' : '#f4f4f5';
+
+      // Slur H / P na partitura
+      if (st.slurFromPrev && localIdx > 0 && (st.tech === 'H' || st.tech === 'P')) {
+        const corArc = st.tech === 'H' ? '#facc15' : '#38bdf8';
+        const arcY = Math.min(mainPos.cy, topLineY) - 10;
+        s += '<path d="M' + prevCx + ' ' + (arcY + 4) + ' Q' + ((prevCx + cx) / 2) + ' ' + (arcY - 8) + ' ' + cx + ' ' + (arcY + 4) + '" fill="none" stroke="' + corArc + '" stroke-width="1.4"/>';
+        s += '<text x="' + ((prevCx + cx) / 2) + '" y="' + (arcY - 6) + '" fill="' + corArc + '" font-size="9" font-weight="900" text-anchor="middle">' + st.tech + '</text>';
+      } else if (st.tech === 'b½' || st.tech === 'b1') {
+        s += '<text x="' + (cx + 12) + '" y="' + (mainPos.cy - 8) + '" fill="#f59e0b" font-size="9.5" font-weight="800" text-anchor="middle">↑' + (st.tech === 'b½' ? '½' : '1') + '</text>';
+      }
+
+      s += '<g class="svg-note-clickable" data-step-idx="' + gIdx + '" data-midi-pc="' + mainPos.pc + '" onclick="clicarNotaExercicioSvg(this,\'' + midiList + '\',\'' + instEsc + '\',\'' + techArg + '\')">';
+      posList.forEach(function(pos) {
+        if (pos.cy >= topLineY + 5 * lineGap) {
+          for (let ly = topLineY + 5 * lineGap; ly <= pos.cy + 1; ly += lineGap) {
+            s += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#71717a" stroke-width="1"/>';
+          }
+        } else if (pos.cy <= topLineY - lineGap) {
+          for (let ly = topLineY - lineGap; ly >= pos.cy - 1; ly -= lineGap) {
+            s += '<line x1="' + (cx - 10) + '" y1="' + ly + '" x2="' + (cx + 10) + '" y2="' + ly + '" stroke="#71717a" stroke-width="1"/>';
+          }
+        }
+        if (pos.sharp) {
+          s += '<text x="' + (cx - 12) + '" y="' + (pos.cy + 3.5) + '" fill="#a1a1aa" font-size="11" font-weight="700">#</text>';
+        }
+        s += '<ellipse cx="' + cx + '" cy="' + pos.cy + '" rx="5.8" ry="4.2" fill="' + fill + '" transform="rotate(-18 ' + cx + ' ' + pos.cy + ')"/>';
+      });
+      const hasteCima = mainPos.cy >= midLineY;
+      s += '<line x1="' + (hasteCima ? cx + 5 : cx - 5) + '" y1="' + mainPos.cy + '" x2="' + (hasteCima ? cx + 5 : cx - 5) + '" y2="' + (hasteCima ? mainPos.cy - 23 : mainPos.cy + 23) + '" stroke="' + fill + '" stroke-width="1.5"/>';
+      s += '<text x="' + cx + '" y="' + (topLineY + 69) + '" fill="#a1a1aa" font-size="9" font-weight="700" text-anchor="middle">' + NOTAS_CROMATICAS[mainPos.pc] + '</text>';
+      s += '</g>';
+    });
+  }
 
   s += '</svg>';
   return s;
 }
 
-function desenharPartituraBateriaSvg(steps, accents) {
-  const stepW = 46;
+function desenharPartituraBateriaSvg(steps, accents, emTelaCheia) {
+  const stepW = emTelaCheia ? 48 : 42;
   const startX = 48;
   const w = Math.max(360, startX + steps.length * stepW + 20);
   const h = 112;
   const topLineY = 26;
   const lineGap = 10;
-  const snareY = topLineY + 1.5 * lineGap; // Espaço padrão da caixa
+  const snareY = topLineY + 1.5 * lineGap;
 
   let s = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" style="min-width:340px;display:block;">';
   for (let l = 0; l < 5; l++) {
     const y = topLineY + l * lineGap;
     s += '<line x1="14" y1="' + y + '" x2="' + (w - 14) + '" y2="' + y + '" stroke="#52525b" stroke-width="1.1"/>';
   }
-  // Clave de percussão
   s += '<rect x="22" y="34" width="3.5" height="24" fill="#facc15" rx="1"/>';
   s += '<rect x="29" y="34" width="3.5" height="24" fill="#facc15" rx="1"/>';
 
@@ -4986,8 +5875,13 @@ function desenharPartituraBateriaSvg(steps, accents) {
     const cx = startX + 18 + idx * stepW;
     const fill = isAcc ? '#facc15' : '#f4f4f5';
     const grace = txt.startsWith('ll') || txt.startsWith('rr') ? 2 : (txt.startsWith('l') || txt.startsWith('r') ? 1 : 0);
+    const techDrum = grace === 2 ? 'drag' : (grace === 1 ? 'flam' : (isAcc ? 'accent' : ''));
 
-    s += '<g data-step-idx="' + idx + '">';
+    if (idx > 0 && idx % 4 === 0) {
+      s += '<line x1="' + (cx - stepW / 2) + '" y1="' + topLineY + '" x2="' + (cx - stepW / 2) + '" y2="' + (topLineY + 4 * lineGap) + '" stroke="#71717a" stroke-width="1"/>';
+    }
+
+    s += '<g class="svg-note-clickable" data-step-idx="' + idx + '" onclick="clicarNotaExercicioSvg(this,0,\'Bateria\',\'' + techDrum + '\',\'snare\')">';
     if (grace > 0) {
       for (let g = 0; g < grace; g++) {
         const gx = cx - 12 - g * 7;
@@ -5025,10 +5919,12 @@ function desenharPianoSvg(notasAlvo, rootIndex, instrumento) {
       const ativa = notasAlvo.indexOf(notaIdx) !== -1;
       const ehRoot = notaIdx === rootIndex;
       const fill = ativa ? (ehRoot ? '#facc15' : '#d4d4d8') : '#fafafa';
-      s += '<rect data-midi-pc="' + notaIdx + '" x="' + x + '" y="2" width="' + (keyW - 2) + '" height="124" rx="4" fill="' + fill + '" stroke="#27272a" stroke-width="1.4" style="cursor:pointer;" onclick="tocarNotaSynth(' + midi + ',0,0.6,0.22,\'' + inst + '\')"/>';
+      s += '<g class="svg-note-clickable" data-midi-exact="' + midi + '" data-midi-pc="' + notaIdx + '" onclick="clicarNotaExercicioSvg(this,' + midi + ',\'' + inst + '\')">';
+      s += '<rect x="' + x + '" y="2" width="' + (keyW - 2) + '" height="124" rx="4" fill="' + fill + '" stroke="#27272a" stroke-width="1.4"/>';
       if (ativa) {
         s += '<text x="' + (x + keyW / 2 - 1) + '" y="114" fill="#09090b" font-size="11" font-weight="800" text-anchor="middle" style="pointer-events:none;">' + rotuloNotaSvg(notaIdx, rootIndex) + '</text>';
       }
+      s += '</g>';
     });
   }
   for (let oct = 0; oct < 2; oct++) {
@@ -5039,10 +5935,12 @@ function desenharPianoSvg(notasAlvo, rootIndex, instrumento) {
       const ehRoot = p.nota === rootIndex;
       const fill = ativa ? (ehRoot ? '#facc15' : '#71717a') : '#18181b';
       const txtCor = ehRoot ? '#09090b' : '#ffffff';
-      s += '<rect data-midi-pc="' + p.nota + '" x="' + x + '" y="2" width="' + (keyW * 0.62) + '" height="76" rx="3" fill="' + fill + '" stroke="#09090b" stroke-width="1.2" style="cursor:pointer;" onclick="tocarNotaSynth(' + midi + ',0,0.6,0.22,\'' + inst + '\')"/>';
+      s += '<g class="svg-note-clickable" data-midi-exact="' + midi + '" data-midi-pc="' + p.nota + '" onclick="clicarNotaExercicioSvg(this,' + midi + ',\'' + inst + '\')">';
+      s += '<rect x="' + x + '" y="2" width="' + (keyW * 0.62) + '" height="76" rx="3" fill="' + fill + '" stroke="#09090b" stroke-width="1.2"/>';
       if (ativa) {
         s += '<text x="' + (x + keyW * 0.31) + '" y="65" fill="' + txtCor + '" font-size="9.5" font-weight="800" text-anchor="middle" style="pointer-events:none;">' + rotuloNotaSvg(p.nota, rootIndex) + '</text>';
       }
+      s += '</g>';
     });
   }
   s += '</svg>';

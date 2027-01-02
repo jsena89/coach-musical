@@ -1688,6 +1688,40 @@
     </div>
   </div>
 
+  <!-- Visualizador em Tela Cheia de Exercícios (Partitura, Tablatura e Diagrama Completos) -->
+  <div class="study-fs-overlay" id="estudoFullscreenOverlay" role="dialog" aria-modal="true" aria-labelledby="studyFsTitle">
+    <div class="study-fs-shell">
+      <header class="study-fs-topbar">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="pill pill-accent" id="studyFsBadge" style="font-size:10.5px;text-transform:uppercase;letter-spacing:0.06em;">Estúdio</span>
+            <h2 id="studyFsTitle" style="margin:0;font-size:18px;line-height:1.2;">Exercício</h2>
+          </div>
+          <div id="studyFsSub" style="font-size:12.5px;color:var(--muted);margin-top:3px;"></div>
+        </div>
+        <button type="button" class="btn btn-sm btn-danger" onclick="fecharEstudoTelaCheia()">✕ Fechar</button>
+      </header>
+
+      <div class="study-fs-transport" id="studyFsTransport">
+        <div class="study-fs-group">
+          <button type="button" class="btn btn-primary btn-sm" id="btnStudyFsPlay" onclick="alternarPlayEstudoTelaCheia()">▶ Tocar</button>
+          <button type="button" class="btn btn-xs" id="btnStudyFsLoop" onclick="alternarLoopEstudoTelaCheia()">🔁 Loop: Off</button>
+        </div>
+        <div class="study-fs-group study-fs-bpm-group">
+          <button type="button" class="btn btn-xs" onclick="ajustarBpmEstudoFs(-10)">-10</button>
+          <button type="button" class="btn btn-xs" onclick="ajustarBpmEstudoFs(-5)">-5</button>
+          <span class="pill pill-accent" id="studyFsBpmVal" style="font-family:'JetBrains Mono',monospace;">80 BPM</span>
+          <button type="button" class="btn btn-xs" onclick="ajustarBpmEstudoFs(5)">+5</button>
+          <button type="button" class="btn btn-xs" onclick="ajustarBpmEstudoFs(10)">+10</button>
+        </div>
+        <div class="study-fs-group" id="studyFsPatternBar" style="display:none;"></div>
+      </div>
+
+      <div class="study-fs-controls" id="studyFsControls"></div>
+      <div class="study-fs-body" id="studyFsBody"></div>
+    </div>
+  </div>
+
   <div class="confirm-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
     <div class="confirm-card">
       <h3 id="confirmModalTitle">Confirmar ação</h3>
