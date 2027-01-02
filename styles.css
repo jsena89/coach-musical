@@ -4539,6 +4539,54 @@ rect.svg-note-playing {
   }
 }
 
+.study-fs-metro-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.study-metro-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-field);
+  border: 1px solid var(--border-strong);
+  transition: transform 0.08s ease, background 0.08s ease;
+}
+
+.study-metro-dot.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  transform: scale(1.25);
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
+}
+
+.study-metro-dot.accent.active {
+  background: #22c55e;
+  border-color: #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.85);
+}
+
+.study-explain-box {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 11px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-soft);
+}
+
+.study-explain-box strong {
+  color: var(--text);
+}
+
+
 
 
 
