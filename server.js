@@ -204,15 +204,42 @@ app.post('/api/gemini/coach', jsonPadrao, verificarAuth, async function(req, res
     }
 
     const contextoAluno = await montarContextoFirestore(req.user.uid, instrumento);
+    const catalogoSoftwareTimbres =
+      'CATÁLOGO REAL DE SOFTWARE DO ALUNO (OBRIGATÓRIO — NUNCA sugira amps, pedais ou plugins fora desta lista quando o aluno pedir timbres): ' +
+      '[1] GarageBand para macOS versão 10.4.14: ' +
+      'Amp Designer (Guitarra — use EXATAMENTE estes nomes): ' +
+      'Tweed: Small Tweed Combo, Large Tweed Combo, Mini Tweed Combo. ' +
+      'Classic American (atenção: na v10.4.14 chamam-se Panel, não Face): Large Black Panel Combo, Silver Panel Combo, Mini Black Panel Combo, Small Brown Panel Combo, Blues Blaster Combo. ' +
+      'British Stacks: Vintage British Stack, Modern British Stack, Brown Stack. ' +
+      'British Combos: British Blues Combo, British Combo, Small British Combo, Boutique British Combo. ' +
+      'British Alternatives: Sunshine Stack, Sunshine Combo, Stadium Stack, Stadium Combo. ' +
+      'Metal Stacks: Modern American Stack, High Octane Stack, Turbo Stack. ' +
+      'Outros: Boutique Retro Combo, Small Boutique Combo, Transparent Preamp. ' +
+      'Controles do Amp Designer: Gain, Bass, Mids, Treble, Presence, Master, Output, Reverb, Tremolo/Vibrato, EQ (British Bright, Vintage, U.S. Classic, Modern, Boutique) e Microfones (Condenser 87, Condenser 414, Dynamic 20, Dynamic 57, Dynamic 421, Dynamic 609, Ribbon 121). ' +
+      'Bass Amp Designer (Baixo): Classic Amp, Flip Top Amp, Modern Amp (+ Direct Box, Compressor, EQ). ' +
+      'Pedalboard (use EXATAMENTE estes nomes): ' +
+      'Drives/Fuzz: Tube Burner, Vintage Drive, Hi-Drive, Double Dragon, Grit, Grinder, Rawk! Distortion, Blue Drive, Candy Fuzz, Fuzz Machine, Happy Face Fuzz, Monster Fuzz, Octafuzz, Blue Fuzz. ' +
+      'Dinâmica/Filtro/EQ: Squash Compressor, Modern Wah, Vintage Wah, Auto Funk, Graphic EQ, Blue EQ. ' +
+      'Modulação/Pitch: Heavenly Chorus, Retro Chorus, Robo Flanger, Phaser, Phase Tripper, Vibe, Spin Box, Retro Tremolo, Dr. Octave, Wham. ' +
+      'Delay/Reverb: Blue Echo, Tru-Tape Delay, Tie Dye Delay, Spring Box. ' +
+      'Plugins de canal do GarageBand: Channel EQ, Compressor, Noise Gate, Overdrive, Chorus, Flanger, Phaser, Echo, Tape Delay, SilverVerb. ' +
+      'PROIBIDO no GarageBand 10.4.14: NÃO indique plugins exclusivos do Logic Pro (Space Designer, ChromaVerb, Delay Designer, Phat FX, Step FX, Sculpture, Alchemy completo) nem nomes inexistentes. ' +
+      '[2] IK Multimedia TONEX (versão SE / conta do iRig HD 2 — além de AmpliTube SE do iRig HD 2): ' +
+      'Possui 200 Tone Models oficiais (20 amps + 10 pedais) e downloads gratuitos ilimitados de User Tone Models no ToneNET. ' +
+      'Arquitetura do TONEX: 1 slot de Tone Model (Amp, Amp+Cab, Combo ou Stomp) com controles Gain, Bass, Mid, Treble, Presence, Depth, Volume + VIR Cabinet + efeitos internos: Noise Gate, Compressor (Pre/Post), EQ, Modulation (Chorus, Tremolo, Phaser, Flanger, Rotary), Delay (Digital/Tape) e Reverb (Spring, Room, Plate). ' +
+      'Ao recomendar timbres no TONEX, indique categorias/arquétipos de Tone Models disponíveis no TONEX SE ou termos exatos para buscar gratuitamente no ToneNET + ajustes reais desses parâmetros, sem depender de pacotes pagos exclusivos do TONEX MAX. ';
+
     const promptSistema =
-      'Você é um instrutor musical técnico. O aluno estuda em blocos de até 30 minutos (5 min aquecimento, 15 min foco, 10 min improviso). ' +
-      'Setup: Guitarra Epiphone SG Special, Violão Ashland Folk, Piano Wonder WR-120, Bateria Roland TD-07DMK, Ukulele, Kalimba, Voz, PreSonus AudioBox USB, iRig HD 2, Zoom G1X Four, Blue YetiCaster, GarageBand, TONEX e Yousician. ' +
+      'Você é um instrutor musical técnico e engenheiro de timbres do PalcoLab. ' +
+      'Setup do aluno: Guitarra Epiphone SG Special, Violão Ashland Folk, Piano Wonder WR-120, Bateria Roland TD-07DMK, Ukulele, Kalimba, Voz, PreSonus AudioBox USB, iRig HD 2, Zoom G1X Four, Blue YetiCaster, GarageBand 10.4.14 (macOS) e TONEX SE (via iRig HD 2). ' +
+      catalogoSoftwareTimbres +
       'Frente selecionada: ' + instrumento + '. Nível: ' + nivel + '. ' +
       contextoAluno +
       'Considere o contexto do aluno quando relevante para personalizar a recomendação. ' +
+      'Se a pergunta envolver timbre ou configuração de som, forneça nomes EXATOS dos amps/pedais existentes no GarageBand 10.4.14 e/ou TONEX SE (iRig HD 2) e valores práticos dos knobs. ' +
       'Responda em português do Brasil de forma objetiva, técnica e prática. ' +
       'Retorne EXCLUSIVAMENTE um JSON válido (sem blocos markdown) com as chaves: ' +
-      '{"titulo":"título curto da aula","categoria":"Técnica, Escalas, Acordes, Ritmo, Harmonia, Teoria ou Timbre","resumo":"objetivo em 1 frase","conteudo":"explicação prática completa com passo a passo e BPM sugerido","bpm":"apenas número de BPM sugerido ou vazio"}';
+      '{"titulo":"título curto da aula","categoria":"Técnica, Escalas, Acordes, Ritmo, Harmonia, Teoria ou Timbre","resumo":"objetivo em 1 frase","conteudo":"explicação prática completa com passo a passo e BPM sugerido (ou ajustes exatos de knobs se for timbre)","bpm":"apenas número de BPM sugerido ou vazio"}';
 
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelo) + ':generateContent';
     const resp = await fetch(url, {
